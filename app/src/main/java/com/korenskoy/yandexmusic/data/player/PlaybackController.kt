@@ -553,6 +553,11 @@ class PlaybackController @Inject constructor(
                 _repeatMode.value = RepeatMode.OFF
             }
         }
+        val manualSwitch = (chosen || !crossfade) && _currentTrack.value?.idString != trackId
+        if (manualSwitch) {
+            currentPlayJob?.cancel()
+            playerRepository.stopForTrackChange()
+        }
         _currentPlaylist.value = effectivePlaylist
         _currentTrack.value = track
         restoredPositionMs.value = startPositionMs
@@ -568,9 +573,8 @@ class PlaybackController @Inject constructor(
 
         val currentIndex = effectivePlaylist.indexOfFirst { it.idString == trackId }
         // The user's own files need no links
-        val upcoming = effectivePlaylist.drop(currentIndex + 1).take(3).filterNot { it.isLocal || it.isRadio }.map { it.idString }
-        if (upcoming.isNotEmpty()) preloadManager.preloadTracks(upcoming)
-        effectivePlaylist.getOrNull(currentIndex + 1)?.let { prepareStandbyWhenSettled(it) }
+        val upcoming = effectivePlaylist.drop(currentIndex + 1).take(1).filterNot { it.isLocal || it.isRadio }.map { it.idString }
+        standbyJob?.cancel()
 
         // Continuous queue auto-refill: fewer than 20 tracks left in My Wave
         if (_currentSource.value == PlaylistSource.VIBE && effectivePlaylist.size - currentIndex <= 20) {
@@ -580,7 +584,10 @@ class PlaybackController @Inject constructor(
             sendRotorFeedback(RotorFeedback.TRACK_STARTED, track)
         }
 
-        resolveAndPlay(track, crossfade, startPositionMs)
+        resolveAndPlay(track, crossfade && !manualSwitch, startPositionMs)
+        // The selected track gets first access to the network. Only its immediate successor is warmed.
+        if (upcoming.isNotEmpty()) preloadManager.preloadTracks(upcoming)
+        effectivePlaylist.getOrNull(currentIndex + 1)?.let { prepareStandbyWhenSettled(it) }
         scope.launch { persistSession() }
     }
 
@@ -837,7 +844,7 @@ class PlaybackController @Inject constructor(
                 playTrack(
                     trackId = playlist[action.index].idString,
                     playlist = playlist,
-                    crossfade = !repeatSameTrack,
+                    crossfade = isAuto && !repeatSameTrack,
                     chosen = false
                 )
             }
@@ -847,6 +854,11 @@ class PlaybackController @Inject constructor(
                     return
                 }
                 // End of the wave playlist: fetch more instead of stopping.
+                if (!isAuto) {
+                    currentPlayJob?.cancel()
+                    playerRepository.stopForTrackChange()
+                    _isStarting.value = true
+                }
                 val request = ++startRequestId
                 wave.fetchMore { _ ->
                     if (request != startRequestId) return@fetchMore
@@ -856,7 +868,7 @@ class PlaybackController @Inject constructor(
                         ?: (newIndex + 1).takeIf { newIndex != -1 && it < updated.size }
                     // Nothing new came: the wave does not start over from its first track
                     when (val next = PlaybackQueue.afterWaveFetch(following, updated.size)) {
-                        is PlaybackQueue.AfterWaveFetch.Play -> playTrack(updated[next.index].idString, updated, chosen = false)
+                        is PlaybackQueue.AfterWaveFetch.Play -> playTrack(updated[next.index].idString, updated, crossfade = isAuto, chosen = false)
                         PlaybackQueue.AfterWaveFetch.Stuck -> onWaveStuck()
                         PlaybackQueue.AfterWaveFetch.Nothing -> playAllLikedTracks()
                     }
@@ -1333,11 +1345,13 @@ class PlaybackController @Inject constructor(
         }
 
         currentPlayJob = scope.launch {
+            val request = startRequestId
             val url = preloadManager.getOrFetchUrl(trackId)
                 ?: run {
                     delay(URL_RETRY_DELAY_MS)
                     preloadManager.getOrFetchUrl(trackId)
                 }
+            if (request != startRequestId || _currentTrack.value?.idString != trackId) return@launch
             if (url != null) {
                 unresolved.onResolved()
                 updateLink(LinkReason.SERVER_ANSWERED) { onServerReachable() }
@@ -2001,7 +2015,7 @@ class PlaybackController @Inject constructor(
         // PlayerRepositoryImpl's prepareNextTrackEvent fires 25s before track end.
         if (current != null && (currentTrack.isLocal || preloadManager.hasPlayableCopy(current))) return
         standbyJob = scope.launch {
-            while (playerRepository.inTransition || playerRepository.bufferedAheadMs < RESERVE_HEADROOM_MS || playerRepository.currentTrackId.value != current) {
+            while (playerRepository.inTransition || playerRepository.bufferedAheadMs < 5_000L || playerRepository.currentTrackId.value != current) {
                 if (_currentTrack.value?.idString != current) return@launch
                 delay(STANDBY_POLL_MS)
             }
@@ -2015,6 +2029,7 @@ class PlaybackController @Inject constructor(
         if (track.isRadio) return
         scope.launch {
             val nextId = track.idString
+            val currentAtRequest = _currentTrack.value?.idString
             val url = when {
                 track.isLocal -> track.localUri ?: return@launch
                 currentLink() != LinkState.NONE && nextId !in failedBypassTrackIds ->
@@ -2032,6 +2047,7 @@ class PlaybackController @Inject constructor(
                 RoadPlan.originFor(currentLink(), link.mayTryStream(), reserve.has(nextId)) == TrackOrigin.COPY -> copyUri(nextId) ?: return@launch
                 else -> return@launch
             }
+            if (_currentTrack.value?.idString != currentAtRequest || currentAtRequest == nextId) return@launch
             playerRepository.prepareNextTrack(nextId, url, track.title, track.artists.firstOrNull()?.name, coverUrlFor(track), track.albums.firstOrNull()?.title)
         }
     }

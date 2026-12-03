@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -63,7 +64,7 @@ enum class MainTab(@param:StringRes val title: Int, val icon: ImageVector, val r
 }
 
 private val BarShape = RoundedCornerShape(26.dp)
-private val IndicatorShape = RoundedCornerShape(21.dp)
+private val IndicatorShape = RoundedCornerShape(50)
 
 @Composable
 private fun Modifier.glassBar(): Modifier {
@@ -95,8 +96,7 @@ fun FloatingGlassBottomBar(
     val tabs = MainTab.entries
     val activeIndex = tabs.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
     val tabHeight = fixedTabHeight ?: (54.dp * scaleFactor).coerceIn(50.dp, 62.dp)
-    val indicatorFill = if (palette.isDark) Color.White.copy(alpha = 0.14f) else Color(0xFF11141C).copy(alpha = 0.10f)
-    val indicatorBorder = if (palette.isDark) Color.White.copy(alpha = 0.20f) else Color(0xFF11141C).copy(alpha = 0.14f)
+    val indicatorFill = MaterialTheme.colorScheme.secondaryContainer
 
     Box(
         modifier = modifier
@@ -111,8 +111,10 @@ fun FloatingGlassBottomBar(
                 modifier = Modifier
                     .offset { IntOffset(indicatorX.roundToPx(), 0) }
                     .width(tabWidth)
-                    .height(tabHeight)
-                    .hifiGlass(IndicatorShape, fill = indicatorFill, border = indicatorBorder)
+                    .padding(horizontal = 4.dp, vertical = 3.dp)
+                    .height(32.dp)
+                    .clip(IndicatorShape)
+                    .background(indicatorFill)
             )
             Row(Modifier.fillMaxWidth().height(tabHeight)) {
                 tabs.forEach { tab ->
@@ -191,7 +193,7 @@ val DockClearance = DockHeight + DockBottomGap + 12.dp
 private fun TabItem(tab: MainTab, selected: Boolean, scaleFactor: Float, modifier: Modifier, onClick: () -> Unit) {
     val palette = HiFi.palette
     val iconColor by animateColorAsState(
-        if (selected) palette.textPrimary else palette.textPrimary.copy(alpha = 0.56f),
+        if (selected) MaterialTheme.colorScheme.onSecondaryContainer else palette.textPrimary.copy(alpha = 0.70f),
         HiFiMotion.standard(),
         label = "tab_icon_${tab.route}"
     )
@@ -209,7 +211,7 @@ private fun TabItem(tab: MainTab, selected: Boolean, scaleFactor: Float, modifie
                 text = stringResource(tab.title),
                 color = if (selected) palette.textPrimary else palette.textPrimary.copy(alpha = 0.62f),
                 fontSize = (11f * scaleFactor).sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 // The icon already announces the tab; don't read the label twice
                 modifier = Modifier.clearAndSetSemantics {}

@@ -97,6 +97,8 @@ interface PlayerRepository {
     fun triggerSkipNext()
     fun triggerSkipPrev()
     fun stop()
+    /** Stop only the audible track before a manual change; implementations may retain a warm successor. */
+    fun stopForTrackChange() = stop()
     fun release()
     fun getPlayer(): Player
 }

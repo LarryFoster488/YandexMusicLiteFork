@@ -28,6 +28,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,7 +66,6 @@ import com.korenskoy.yandexmusic.presentation.hifi.hifiGlass
 import com.korenskoy.yandexmusic.R
 import com.korenskoy.yandexmusic.data.dto.TrackDetailsDto
 import com.korenskoy.yandexmusic.presentation.hifi.HiFi
-import com.korenskoy.yandexmusic.presentation.hifi.HiFiKnob
 import com.korenskoy.yandexmusic.presentation.hifi.PlayPauseGlyph
 import com.korenskoy.yandexmusic.utils.browserUserAgent
 import kotlinx.coroutines.launch
@@ -110,7 +116,8 @@ fun MiniPlayer(
     /** "Назад" before "Пуск/Пауза"; null hides it. */
     onPrevClick: (() -> Unit)? = null,
     swipeToDismiss: Boolean = true,
-    coverModifier: Modifier = Modifier
+    coverModifier: Modifier = Modifier,
+    isBuffering: Boolean = false
 ) {
     val scope = rememberCoroutineScope()
     val offsetX = remember { Animatable(0f) }
@@ -125,11 +132,12 @@ fun MiniPlayer(
     val palette = HiFi.palette
     val miniBorder = if (palette.isDark) Color.White.copy(alpha = 0.12f) else palette.glassBorder
     val progressTrack = if (palette.isDark) Color.White.copy(alpha = 0.12f) else Color(0xFF11141C).copy(alpha = 0.14f)
-    val progressFill = palette.textPrimary.copy(alpha = 0.88f)
+    val progressFill = MaterialTheme.colorScheme.primary
+    val playerColors = MaterialTheme.colorScheme
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(62.dp)
+            .height(68.dp)
             .offset { IntOffset(offsetX.value.roundToInt(), offsetY.value.roundToInt()) }
             .graphicsLayer {
                 alpha = 1f - (abs(offsetX.value) / (300f * density.density)).coerceIn(0f, 0.8f)
@@ -143,7 +151,7 @@ fun MiniPlayer(
                 18.dp,
                 color = if (palette.isDark) Color.Black.copy(alpha = 0.42f) else Color(0xFF11141C).copy(alpha = 0.14f)
             )
-            .hifiGlass(MiniShape, fill = palette.barFill, border = miniBorder)
+            .hifiGlass(MiniShape, fill = if (palette.isDark) Color(0xF221222B) else Color(0xFFF9F3EC), border = miniBorder)
             .clickable(role = Role.Button, onClickLabel = stringResource(R.string.cd_razvernut_pleer), onClick = onClick)
             .pointerInput(Unit) {
                 // The first clear movement decides: sideways dismisses, upwards opens the player
@@ -196,8 +204,8 @@ fun MiniPlayer(
                 // Progress hairline along the bottom edge
                 if (durationMs > 0 && !track.isRadio) {
                     val fraction = (progress().toFloat() / durationMs).coerceIn(0f, 1f)
-                    val inset = 24.dp.toPx()
-                    val y = size.height - 1.dp.toPx()
+                    val inset = 15.dp.toPx()
+                    val y = size.height - 2.dp.toPx()
                     val w = size.width - inset * 2
                     drawLine(progressTrack, Offset(inset, y), Offset(inset + w, y), 2.dp.toPx())
                     if (fraction > 0f) drawLine(progressFill, Offset(inset, y), Offset(inset + w * fraction, y), 2.dp.toPx())
@@ -207,13 +215,13 @@ fun MiniPlayer(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 9.dp, end = 6.dp),
+                .padding(start = 10.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             val context = LocalContext.current
             Box(
                 modifier = coverModifier
-                    .size(44.dp)
+                    .size(46.dp)
                     .hifiSoftShadow(RoundedCornerShape(12.dp), 8.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(if (track.isRadio) Color.White else palette.placeholder),
@@ -256,40 +264,36 @@ fun MiniPlayer(
             }
             Spacer(Modifier.width(8.dp))
             if (onPrevClick != null) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .clickable(role = Role.Button, onClick = onPrevClick),
-                    contentAlignment = Alignment.Center
-                ) {
+                IconButton(onClick = onPrevClick, modifier = Modifier.size(44.dp)) {
                     Icon(
                         Icons.Rounded.SkipPrevious,
                         contentDescription = stringResource(if (track.isRadio) R.string.cd_prev_station else R.string.cd_predyduschiy_trek),
                         tint = palette.textPrimary,
-                        modifier = Modifier.size(26.dp)
+                        modifier = Modifier.size(25.dp)
                     )
                 }
             }
-            HiFiKnob(
+            val playDescription = stringResource(R.string.cd_vosproizvedenie_ili_pauza)
+            FilledTonalIconButton(
                 onClick = onPlayPauseClick,
-                contentDescription = stringResource(R.string.cd_vosproizvedenie_ili_pauza),
-                size = 44.dp
+                modifier = Modifier.size(46.dp).semantics { contentDescription = playDescription },
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = playerColors.primaryContainer,
+                    contentColor = playerColors.onPrimaryContainer
+                )
             ) {
-                PlayPauseGlyph(isPlaying = isPlaying, size = 22.dp)
+                if (isBuffering) {
+                    CircularProgressIndicator(modifier = Modifier.size(23.dp), strokeWidth = 2.dp, color = playerColors.onPrimaryContainer)
+                } else {
+                    PlayPauseGlyph(isPlaying = isPlaying, size = 23.dp, tint = playerColors.onPrimaryContainer)
+                }
             }
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onNextClick),
-                contentAlignment = Alignment.Center
-            ) {
+            IconButton(onClick = onNextClick, modifier = Modifier.size(44.dp)) {
                 Icon(
                     Icons.Rounded.SkipNext,
                     contentDescription = stringResource(if (track.isRadio) R.string.cd_next_station else R.string.cd_sleduyuschiy_trek),
                     tint = palette.textPrimary,
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(25.dp)
                 )
             }
         }

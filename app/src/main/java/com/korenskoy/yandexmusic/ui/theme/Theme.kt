@@ -14,15 +14,18 @@ import com.korenskoy.yandexmusic.presentation.hifi.LocalHiFiPalette
 
 // Monochrome Hi-Fi Material fallback schemes matching dark and light palettes
 private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFFE6EAF2),
-    secondary = Color(0xFFC9CED8),
-    tertiary = Color(0xFFB4BAC6),
+    primary = Color(0xFFFFCF84),
+    secondary = Color(0xFFE6C29A),
+    tertiary = Color(0xFFD8BFFF),
     background = Color.Black,
     surface = Color(0xFF111216),
-    primaryContainer = Color(0xFF353942),
-    onPrimaryContainer = Color(0xFFF4F6FA),
-    secondaryContainer = Color(0xFF292C34),
-    onSecondaryContainer = Color(0xFFF4F6FA),
+    primaryContainer = Color(0xFF59401C),
+    onPrimaryContainer = Color(0xFFFFDFAE),
+    secondaryContainer = Color(0xFF513A24),
+    onSecondaryContainer = Color(0xFFFFE1BC),
+    surfaceVariant = Color(0xFF25232A),
+    onSurfaceVariant = Color(0xFFD2C8C0),
+    outline = Color(0xFF8F8177),
     onPrimary = Color(0xFF11131A),
     onSecondary = Color(0xFF11131A),
     onTertiary = Color(0xFF11131A),
@@ -31,9 +34,13 @@ private val DarkColorScheme = darkColorScheme(
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = Color(0xFF181B24),
-    secondary = Color(0xFF3A4152),
-    tertiary = Color(0xFF525A6C),
+    primary = Color(0xFF80551D),
+    secondary = Color(0xFF76583B),
+    tertiary = Color(0xFF705395),
+    primaryContainer = Color(0xFFFFDDA9),
+    onPrimaryContainer = Color(0xFF2D1900),
+    secondaryContainer = Color(0xFFFFDDB8),
+    onSecondaryContainer = Color(0xFF2D190B),
     background = Color(0xFFE6E8EE),
     surface = Color(0xFFF3F5FA),
     onPrimary = Color.White,

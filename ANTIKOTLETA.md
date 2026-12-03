@@ -1,3 +1,7 @@
 # antiKotleta Glass
 
 Experimental personal visual fork of [YandexMusicLite v1.17.1](https://github.com/KorenskoyR/YandexMusicLite), GPL-3.0. Original attribution and license remain. Clean animated backgrounds, translucent Compose surfaces and Material 3 shapes. Separate app ID for development. No modifications to playback, subscription checks, authentication, or integrity code. Glass is simulated, not optical refraction. Debug build only; not an official release.
+
+## Glass v0.2
+
+Persistent portrait mini-player on My Wave; Material 3 tonal controls and warm accent; darker background; custom illustrated cutlet/Я icon; manual skips stop the old audio while preserving a warmed standby; prioritized single-track prefetch and valid URL cache reuse. Debug builds only. Original authorization, subscription and integrity checks are unchanged. Network improvement needs real device testing.

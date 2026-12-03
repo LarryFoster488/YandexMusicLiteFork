@@ -251,7 +251,7 @@ fun MainScreen(
     val tabStates = rememberSaveableStateHolder()
     val windowSizeDp = com.korenskoy.yandexmusic.utils.currentWindowSizeDp()
     val singleRowDock = isLandscape && windowSizeDp.widthDp >= 580
-    val contentBottom = if (singleRowDock) DockClearance else if (currentTrack != null) 168.dp else 100.dp
+    val contentBottom = if (singleRowDock) DockClearance else if (currentTrack != null) 180.dp else 100.dp
     // A notch, a three-button bar or a car's own panel can sit on either side, standing or lying: the pages keep
     // clear of all of them, their backgrounds run edge to edge
     val sideInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
@@ -259,7 +259,7 @@ fun MainScreen(
     // already shows the playing wave. Where it shows, the page's own "Плеер ›" is not needed
     val miniOnWave by viewModel.miniOnWave.collectAsStateWithLifecycle()
     val showMini = currentTrack != null && currentTab != MainTab.CAR &&
-        !(currentTab == MainTab.HOME && now.waveActive && !miniOnWave.shows(isLandscape))
+        (!isLandscape || currentTab != MainTab.HOME || !now.waveActive || miniOnWave.shows(isLandscape))
     val snackbar = remember { SnackbarHostState() }
     val openPlayer = { isPlayerExpanded = true }
     val aiMarks by viewModel.aiMarks.collectAsStateWithLifecycle()
@@ -414,6 +414,7 @@ fun MainScreen(
                                     MiniPlayer(
                                         track = track,
                                         isPlaying = isPlaying,
+                                        isBuffering = isBuffering,
                                         progress = progress,
                                         onPlayPauseClick = { viewModel.togglePlayPause() },
                                         onNextClick = { viewModel.playNext() },

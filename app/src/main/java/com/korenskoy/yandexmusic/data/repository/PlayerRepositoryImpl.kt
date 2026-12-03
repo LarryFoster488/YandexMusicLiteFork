@@ -695,6 +695,23 @@ class PlayerRepositoryImpl(
         return true
     }
 
+    override fun stopForTrackChange() {
+        playJob?.cancel()
+        fadeJob?.cancel()
+        finishCrossfadeNow(restoreActiveVolume = true)
+        activePlayer.stop()
+        activePlayer.clearMediaItems()
+        setVolume(activePlayer, 1f)
+        playbackStartedAtMs[activePlayerIndex] = 0L
+        hasEmittedPrepareForCurrent = false
+        hasEmittedTrackEndedForCurrent = false
+        wakeLockHelper.releaseTransitionLock()
+        _currentTrackId.value = null
+        _detectedAudioFormat.value = null
+        _progress.value = 0L
+        refreshPlaybackState()
+    }
+
     override fun stop() {
         playJob?.cancel()
         finishCrossfadeNow(restoreActiveVolume = true)

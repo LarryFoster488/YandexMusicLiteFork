@@ -76,7 +76,7 @@ fun HiFiKnob(
             }
             .hifiGlass(
                 CircleShape,
-                fill = palette.textPrimary.copy(alpha = if (size >= 56.dp) 0.18f else 0.09f),
+                fill = if (palette.isDark) Color(0xB22A2530) else Color(0xCCFFF7EA),
                 border = palette.glassBorder
             )
             .clip(CircleShape)

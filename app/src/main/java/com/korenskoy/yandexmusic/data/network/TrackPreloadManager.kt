@@ -4,6 +4,7 @@ import com.korenskoy.yandexmusic.data.censor.CensorBypassRepository
 import com.korenskoy.yandexmusic.data.dto.TrackDetailsDto
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -423,10 +424,8 @@ class TrackPreloadManager(
     private suspend fun fetchOrAwait(trackId: String): String? {
         if (trackId.startsWith("radio_")) return null
         if (playableUri(trackId) != null) return null
-        // Reuse a cached link unless its quality was neither lossless nor 320k — then re-resolve to try for better.
-        resolvedUrls[trackId]?.takeIf {
-            qualities[trackId]?.isLossless == true || (qualities[trackId]?.bitrateKbps ?: 0) >= 320
-        }?.let { getResolvedUrl(trackId)?.let { url -> return url } }
+        // Reuse any valid, already-selected stream. A mode change or playback error evicts it.
+        getResolvedUrl(trackId)?.let { return it }
 
         val deferred = inFlightRequests.computeIfAbsent(trackId) {
             scope.async(Dispatchers.IO) {
@@ -435,6 +434,8 @@ class TrackPreloadManager(
                     resolvedUrls[trackId] = CachedTrackUrl(stream.url, System.currentTimeMillis())
                     qualities[trackId] = stream.quality
                     stream.url
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Log.e("TrackPreloadManager", "Error resolving URL for track $trackId", e)
                     null
@@ -445,8 +446,10 @@ class TrackPreloadManager(
         }
         return try {
             deferred.await()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            inFlightRequests.remove(trackId)
+            inFlightRequests.remove(trackId, deferred)
             null
         }
     }
