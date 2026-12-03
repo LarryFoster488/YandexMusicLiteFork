@@ -136,7 +136,7 @@ import com.korenskoy.yandexmusic.presentation.hifi.TimelineMath
 import com.korenskoy.yandexmusic.presentation.player.components.RadioCoverCard
 import com.korenskoy.yandexmusic.utils.LocalStreamQuality
 
-internal val CoverShape = RoundedCornerShape(24.dp)
+internal val CoverShape = RoundedCornerShape(18.dp)
 private val PlateFill = Color(0x6B080A14)
 
 /** A new track slides a quarter of the way in from the side it came from and fades in; instant in lite mode. */
@@ -514,7 +514,7 @@ internal fun TitleRow(
                 Column(Modifier.fillMaxWidth()) {
                     TrackHeadline(
                         title = t.title ?: stringResource(R.string.bez_nazvaniya),
-                        fontSize = if (compact) 22.sp else 26.sp,
+                        fontSize = if (compact) 23.sp else 28.sp,
                         explicit = t.showsExplicit,
                         color = palette.textPrimary,
                         modifier = Modifier.toAlbum(t)

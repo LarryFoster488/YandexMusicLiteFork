@@ -1,6 +1,5 @@
 package com.korenskoy.yandexmusic.presentation.hifi
 
-import androidx.compose.ui.geometry.Size
 import kotlin.math.floor
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.Crossfade
@@ -33,10 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -46,7 +43,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.math.max
 import kotlin.math.sin
 
 /**
@@ -71,7 +67,6 @@ fun HiFiKnob(
     )
     val view = LocalView.current
     val palette = HiFi.palette
-    val grooves = size >= 56.dp
     Box(
         modifier = modifier
             .size(size)
@@ -79,54 +74,11 @@ fun HiFiKnob(
                 scaleX = scale
                 scaleY = scale
             }
-            .drawWithCache {
-                val r = this.size.minDimension / 2f
-                val c = Offset(this.size.width / 2f, this.size.height / 2f)
-                val rimWidth = max(1.5.dp.toPx(), r * 0.032f)
-                // Squeezed to almost nothing for a moment (a window dragged down to its smallest): nothing to
-                // draw, and a gradient of no radius is a crash (Android 15, a free window of 386×352)
-                if (r <= rimWidth + 1f) return@drawWithCache onDrawBehind { }
-                val faceR = r - rimWidth
-                val shadow = Brush.radialGradient(
-                    colors = listOf(Color.Black.copy(alpha = if (palette.isDark) 0.6f else 0.22f), Color.Transparent),
-                    center = c + Offset(0f, r * 0.22f),
-                    radius = r * 1.32f
-                )
-                val rim = Brush.sweepGradient(palette.metalSweep, center = c)
-                val face = Brush.radialGradient(
-                    colors = palette.knobFace,
-                    center = c - Offset(0f, faceR * 0.44f),
-                    radius = faceR * 1.4f
-                )
-                val bottomShade = Brush.verticalGradient(
-                    0f to Color.Transparent, 0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = if (palette.isDark) 0.45f else 0.10f),
-                    startY = c.y - faceR, endY = c.y + faceR
-                )
-                val grooveStep = 3.dp.toPx()
-                val grooveStroke = Stroke(width = 1f)
-                val grooveCol = if (palette.isDark) Color.White.copy(alpha = 0.03f) else Color(0xFF11141C).copy(alpha = 0.03f)
-                val arcCol = if (palette.isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.90f)
-                onDrawBehind {
-                    drawCircle(shadow, radius = r * 1.32f, center = c + Offset(0f, r * 0.22f))
-                    drawCircle(rim, radius = r, center = c)
-                    drawCircle(face, radius = faceR, center = c)
-                    if (grooves) {
-                        var gr = faceR * 0.2f
-                        while (gr < faceR) {
-                            drawCircle(grooveCol, radius = gr, center = c, style = grooveStroke)
-                            gr += grooveStep
-                        }
-                    }
-                    drawCircle(bottomShade, radius = faceR, center = c)
-                    drawArc(
-                        color = arcCol,
-                        startAngle = 200f, sweepAngle = 140f, useCenter = false,
-                        topLeft = c - Offset(faceR - 1f, faceR - 1f),
-                        size = Size((faceR - 1f) * 2, (faceR - 1f) * 2),
-                        style = Stroke(width = 1.2.dp.toPx())
-                    )
-                }
-            }
+            .hifiGlass(
+                CircleShape,
+                fill = palette.textPrimary.copy(alpha = if (size >= 56.dp) 0.18f else 0.09f),
+                border = palette.glassBorder
+            )
             .clip(CircleShape)
             .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
                 view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)

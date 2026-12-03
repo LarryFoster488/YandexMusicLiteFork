@@ -55,7 +55,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "YandexMusicLite.KorenskoyR"
+        applicationId = "dev.antikotleta.glass"
         minSdk = 25
         targetSdk = 36
         versionCode = 68

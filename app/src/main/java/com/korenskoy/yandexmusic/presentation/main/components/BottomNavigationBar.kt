@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.korenskoy.yandexmusic.presentation.hifi.hifiSoftShadow
+import com.korenskoy.yandexmusic.presentation.hifi.hifiGlass
 import com.korenskoy.yandexmusic.presentation.hifi.HiFi
 import com.korenskoy.yandexmusic.presentation.hifi.HiFiMotion
 
@@ -61,8 +62,8 @@ enum class MainTab(@param:StringRes val title: Int, val icon: ImageVector, val r
     CAR(R.string.tab_car, Icons.Rounded.DirectionsCar, "car")
 }
 
-private val BarShape = RoundedCornerShape(32.dp)
-private val IndicatorShape = RoundedCornerShape(27.dp)
+private val BarShape = RoundedCornerShape(26.dp)
+private val IndicatorShape = RoundedCornerShape(21.dp)
 
 @Composable
 private fun Modifier.glassBar(): Modifier {
@@ -74,9 +75,7 @@ private fun Modifier.glassBar(): Modifier {
             18.dp,
             color = if (palette.isDark) Color.Black.copy(alpha = 0.42f) else Color(0xFF11141C).copy(alpha = 0.14f)
         )
-        .clip(BarShape)
-        .background(palette.barFill)
-        .border(1.dp, border, BarShape)
+        .hifiGlass(BarShape, fill = palette.barFill, border = border)
 }
 
 /**
@@ -113,9 +112,7 @@ fun FloatingGlassBottomBar(
                     .offset { IntOffset(indicatorX.roundToPx(), 0) }
                     .width(tabWidth)
                     .height(tabHeight)
-                    .clip(IndicatorShape)
-                    .background(indicatorFill)
-                    .border(1.dp, indicatorBorder, IndicatorShape)
+                    .hifiGlass(IndicatorShape, fill = indicatorFill, border = indicatorBorder)
             )
             Row(Modifier.fillMaxWidth().height(tabHeight)) {
                 tabs.forEach { tab ->
@@ -211,7 +208,7 @@ private fun TabItem(tab: MainTab, selected: Boolean, scaleFactor: Float, modifie
             Text(
                 text = stringResource(tab.title),
                 color = if (selected) palette.textPrimary else palette.textPrimary.copy(alpha = 0.62f),
-                fontSize = (10.5f * scaleFactor).sp,
+                fontSize = (11f * scaleFactor).sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                 maxLines = 1,
                 // The icon already announces the tab; don't read the label twice

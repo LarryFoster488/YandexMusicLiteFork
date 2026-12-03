@@ -8,7 +8,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.graphicsLayer
@@ -17,7 +16,6 @@ import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.clipRect
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -62,7 +60,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -88,10 +85,10 @@ import androidx.compose.ui.unit.sp
 object HiFiType {
     val LargeTitle: TextStyle
         @Composable @ReadOnlyComposable
-        get() = TextStyle(fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.02).em, color = HiFi.palette.textPrimary)
+        get() = TextStyle(fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.02).em, color = HiFi.palette.textPrimary)
     val SectionCaps: TextStyle
         @Composable @ReadOnlyComposable
-        get() = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.1.em, color = HiFi.palette.textSecondary)
+        get() = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.04.em, color = HiFi.palette.textSecondary)
     val RowTitle: TextStyle
         @Composable @ReadOnlyComposable
         get() = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, color = HiFi.palette.textPrimary)
@@ -109,7 +106,10 @@ object HiFiType {
 /** Frosted glass surface (fill + hairline border). */
 @Composable
 fun Modifier.hifiGlass(shape: Shape, fill: Color = HiFi.palette.glassFill, border: Color = HiFi.palette.glassBorder): Modifier =
-    this.clip(shape).background(fill).border(1.dp, border, shape)
+    this.clip(shape)
+        .background(fill)
+        .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.Transparent, Color.Black.copy(alpha = 0.07f))))
+        .border(BorderStroke(0.8.dp, Brush.verticalGradient(listOf(border.copy(alpha = 0.34f), border, border.copy(alpha = 0.08f)))), shape)
 
 /**
  * A soft drop shadow drawn only OUTSIDE [shape]. A platform elevation shadow under a translucent glass
@@ -146,48 +146,15 @@ fun Modifier.hifiSoftShadow(
 /** A "recessed" window: dark in night mode, softly inset in daylight mode. */
 @Composable
 fun Modifier.hifiRecessed(cornerRadius: Dp): Modifier {
-    val isDark = HiFi.palette.isDark
-    return this.drawWithCache {
-        val r = CornerRadius(cornerRadius.toPx())
-        val fill = if (isDark) {
-            Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.58f), Color.Black.copy(alpha = 0.36f)))
-        } else {
-            Brush.verticalGradient(listOf(Color(0xFF11141C).copy(alpha = 0.10f), Color(0xFF11141C).copy(alpha = 0.05f)))
-        }
-        val innerShadow = Brush.verticalGradient(
-            0f to Color.Black.copy(alpha = if (isDark) 0.55f else 0.09f),
-            0.18f to Color.Transparent
-        )
-        val lip = 1.dp.toPx()
-        onDrawBehind {
-            drawRoundRect(fill, cornerRadius = r)
-            drawRoundRect(innerShadow, cornerRadius = r)
-            drawRoundRect(
-                color = if (isDark) Color.White.copy(alpha = 0.06f) else Color(0xFF11141C).copy(alpha = 0.12f),
-                cornerRadius = r,
-                style = Stroke(1f)
-            )
-            // The light lip follows the rounded bottom edge (a straight line used to poke out past the corners)
-            clipRect(top = size.height - r.y) {
-                drawRoundRect(
-                    color = Color.White.copy(alpha = if (isDark) 0.10f else 0.55f),
-                    cornerRadius = r,
-                    style = Stroke(lip)
-                )
-            }
-        }
-    }
+    val p = HiFi.palette
+    return this.hifiGlass(RoundedCornerShape(cornerRadius), fill = p.pillFill, border = p.hairline)
 }
 
 /** Anodized metal with a thin steel edge — the "selected" material (dark metal in night, satin silver in day). */
 @Composable
 fun Modifier.hifiAnodized(shape: Shape): Modifier {
     val p = HiFi.palette
-    return this
-        .clip(shape)
-        .background(Brush.radialGradient(listOf(p.anodizedLight, p.anodizedDark), radius = 600f, center = Offset(0f, 0f)))
-        .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (p.isDark) 0.06f else 0.45f), Color.Transparent)))
-        .border(BorderStroke(1.dp, Brush.verticalGradient(p.metalEdge.map { it.copy(alpha = if (p.isDark) 0.65f else 0.85f) })), shape)
+    return this.hifiGlass(shape, fill = p.textPrimary.copy(alpha = if (p.isDark) 0.19f else 0.12f), border = p.glassBorder)
 }
 
 /** Page title, 30/700. */
@@ -200,7 +167,7 @@ fun HiFiLargeTitle(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun HiFiSectionHeader(text: String, modifier: Modifier = Modifier, action: (@Composable RowScope.() -> Unit)? = null) {
     Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(text = text.uppercase(), style = HiFiType.SectionCaps.copy(color = HiFi.palette.textSecondary), modifier = Modifier.weight(1f))
+        Text(text = text, style = HiFiType.SectionCaps.copy(color = HiFi.palette.textSecondary), modifier = Modifier.weight(1f))
         action?.invoke(this)
     }
 }
@@ -254,18 +221,11 @@ fun MetalPillButton(
 ) {
     val view = LocalView.current
     val p = HiFi.palette
-    val shadowCol = if (p.isDark) Color.Black else Color(0xFF11141C).copy(alpha = 0.25f)
     Box(
         modifier = modifier
             .heightIn(min = height)
             .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
-            .shadow(if (p.isDark) 14.dp else 8.dp, CircleShape, ambientColor = shadowCol, spotColor = shadowCol)
-            .clip(CircleShape)
-            .background(Brush.verticalGradient(p.metalEdge))
-            .padding(1.5.dp)
-            .clip(CircleShape)
-            .background(Brush.radialGradient(p.knobFace, center = Offset(0f, 0f), radius = 900f))
-            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (p.isDark) 0.10f else 0.35f), Color.Transparent)))
+            .hifiGlass(CircleShape, fill = p.textPrimary.copy(alpha = if (p.isDark) 0.20f else 0.13f), border = p.glassBorder)
             .clickable(enabled = enabled, role = Role.Button) {
                 view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                 onClick()

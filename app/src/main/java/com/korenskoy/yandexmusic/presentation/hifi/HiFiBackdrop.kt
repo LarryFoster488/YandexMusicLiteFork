@@ -1,6 +1,5 @@
 package com.korenskoy.yandexmusic.presentation.hifi
 
-import android.graphics.Bitmap
 import com.korenskoy.yandexmusic.utils.CoverSize
 import android.os.Build
 import androidx.compose.foundation.background
@@ -14,11 +13,6 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.ImageShader
-import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -26,31 +20,10 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import kotlin.math.max
-import kotlin.random.Random
 
-/** Film grain: one small noise tile made once per process and repeated, never per frame. */
-private object GrainTexture {
-    private const val SIZE = 96
-    val bitmap: ImageBitmap by lazy {
-        val random = Random(7)
-        // Light and dark specks in equal measure, so the grain adds texture without lifting the black
-        val pixels = IntArray(SIZE * SIZE) {
-            val alpha = random.nextInt(0x38)
-            val v = if (random.nextBoolean()) 0xFF else 0x00
-            (alpha shl 24) or (v shl 16) or (v shl 8) or v
-        }
-        Bitmap.createBitmap(pixels, SIZE, SIZE, Bitmap.Config.ARGB_8888).asImageBitmap()
-    }
-}
-
-/** Grain on top of whatever was drawn before; skipped in light mode. */
-fun Modifier.hifiGrain(enabled: Boolean, alpha: Float = 0.5f): Modifier = if (!enabled) this else drawWithCache {
-    val brush = ShaderBrush(ImageShader(GrainTexture.bitmap, TileMode.Repeated, TileMode.Repeated))
-    onDrawWithContent {
-        drawContent()
-        drawRect(brush, alpha = alpha)
-    }
-}
+/** Clean surfaces: grain is deliberately disabled in this visual variant. */
+@Suppress("UNUSED_PARAMETER")
+fun Modifier.hifiGrain(enabled: Boolean, alpha: Float = 0.5f): Modifier = this
 
 /**
  * The living background of every page: the app tint as a soft glow (or, on Android 12+ outside light
@@ -86,7 +59,7 @@ fun HiFiBackdrop(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = (if (palette.isDark) 0.55f else 0.20f) * intensity }
-                    .blur(90.dp, BlurredEdgeTreatment.Rectangle)
+                    .blur(72.dp, BlurredEdgeTreatment.Rectangle)
             )
         }
         Box(
@@ -96,11 +69,11 @@ fun HiFiBackdrop(
                     val maxDim = max(size.width, size.height)
                     val center = Offset(size.width * glowCenter.x, size.height * glowCenter.y)
                     val glowAlpha = if (palette.isDark) {
-                        if (liveBlur) 0.30f else 0.55f
+                        if (liveBlur) 0.36f else 0.64f
                     } else {
                         if (liveBlur) 0.14f else 0.22f
                     }
-                    val secondAlpha = if (palette.isDark) 0.40f else 0.16f
+                    val secondAlpha = if (palette.isDark) 0.30f else 0.16f
                     val glow = Brush.radialGradient(
                         colors = listOf(
                             tint.primary.copy(alpha = glowAlpha * intensity),

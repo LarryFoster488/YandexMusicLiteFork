@@ -1,6 +1,9 @@
 package com.korenskoy.yandexmusic.ui.theme
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -14,8 +17,12 @@ private val DarkColorScheme = darkColorScheme(
     primary = Color(0xFFE6EAF2),
     secondary = Color(0xFFC9CED8),
     tertiary = Color(0xFFB4BAC6),
-    background = HiFiGround,
-    surface = DarkSurface,
+    background = Color.Black,
+    surface = Color(0xFF111216),
+    primaryContainer = Color(0xFF353942),
+    onPrimaryContainer = Color(0xFFF4F6FA),
+    secondaryContainer = Color(0xFF292C34),
+    onSecondaryContainer = Color(0xFFF4F6FA),
     onPrimary = Color(0xFF11131A),
     onSecondary = Color(0xFF11131A),
     onTertiary = Color(0xFF11131A),
@@ -48,6 +55,13 @@ fun YandexMusicTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = Typography,
+            shapes = Shapes(
+                extraSmall = RoundedCornerShape(8.dp),
+                small = RoundedCornerShape(12.dp),
+                medium = RoundedCornerShape(18.dp),
+                large = RoundedCornerShape(24.dp),
+                extraLarge = RoundedCornerShape(30.dp)
+            ),
             content = content
         )
     }

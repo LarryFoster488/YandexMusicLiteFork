@@ -55,6 +55,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.korenskoy.yandexmusic.presentation.hifi.hifiSoftShadow
+import com.korenskoy.yandexmusic.presentation.hifi.hifiGlass
 import com.korenskoy.yandexmusic.R
 import com.korenskoy.yandexmusic.data.dto.TrackDetailsDto
 import com.korenskoy.yandexmusic.presentation.hifi.HiFi
@@ -65,7 +66,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val MiniShape = RoundedCornerShape(31.dp)
+private val MiniShape = RoundedCornerShape(20.dp)
 
 /** What a drag on the mini-player does. Pure; unit-tested. */
 object MiniGesture {
@@ -142,9 +143,7 @@ fun MiniPlayer(
                 18.dp,
                 color = if (palette.isDark) Color.Black.copy(alpha = 0.42f) else Color(0xFF11141C).copy(alpha = 0.14f)
             )
-            .clip(MiniShape)
-            .background(palette.barFill)
-            .border(1.dp, miniBorder, MiniShape)
+            .hifiGlass(MiniShape, fill = palette.barFill, border = miniBorder)
             .clickable(role = Role.Button, onClickLabel = stringResource(R.string.cd_razvernut_pleer), onClick = onClick)
             .pointerInput(Unit) {
                 // The first clear movement decides: sideways dismisses, upwards opens the player

@@ -169,17 +169,17 @@ object HiFi {
         @Composable
         @ReadOnlyComposable
         get() = LocalHiFiPalette.current
-    val Ground = Color(0xFF05060A)
+    val Ground = Color(0xFF000000)
     val Accent = Color(0xFFE6EAF2)
     val TextPrimary = Color.White
     val TextSecondary = Color.White.copy(alpha = 0.66f)
     val TextTertiary = Color.White.copy(alpha = 0.55f)
     val Hairline = Color.White.copy(alpha = 0.10f)
-    val GlassFill = Color.White.copy(alpha = 0.08f)
-    val GlassBorder = Color.White.copy(alpha = 0.16f)
-    val BarFill = Color(0xB81C1E26)
+    val GlassFill = Color.White.copy(alpha = 0.11f)
+    val GlassBorder = Color.White.copy(alpha = 0.18f)
+    val BarFill = Color(0xC012141B)
     val Scrim = Color(0xE605060A)
-    val SheetFill = Color(0xFF10121A)
+    val SheetFill = Color(0xFF111216)
     val Danger = Color(0xFFFF6B6B)
     val Live = Color(0xFFFF4D4D)
     /** Behind a cover while it loads, and for a missing cover. */
@@ -216,7 +216,7 @@ object HiFi {
         Color(0xFFD5D9E1), Color(0xFF7C8291), Color(0xFFE4E7EE)
     )
     /** Anodized black face of a knob, lit from the top. */
-    val KnobFace = listOf(Color(0xFF2C303B), Color(0xFF15171D), Color(0xFF0A0B0F))
+    val KnobFace = listOf(Color(0xFF373A43), Color(0xFF252832), Color(0xFF22242B))
     val MetalEdge = listOf(Color(0xFFC9CED8), Color(0xFF2A2C33), Color(0xFF7C8291))
 }
 
