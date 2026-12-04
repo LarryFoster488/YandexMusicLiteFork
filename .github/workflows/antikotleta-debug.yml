@@ -47,7 +47,8 @@ jobs:
           apk=app/build/outputs/apk/debug/app-debug.apk
           signer="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           "$signer" verify --print-certs "$apk" | tee "$RUNNER_TEMP/antikotleta-cert.txt"
-          grep -Fi 'Signer #1 certificate SHA-256 digest: 8837641f6fc06e2f5b8b333d9eef1ddb5ba1041f71974e8e49cfb1fec52636fc' "$RUNNER_TEMP/antikotleta-cert.txt"
+          actual="$(sed -nE 's/^.*[Cc]ertificate SHA-256 digest: ([[:xdigit:]]{64})[[:space:]]*$/\1/p' "$RUNNER_TEMP/antikotleta-cert.txt" | tr '[:upper:]' '[:lower:]' | sort -u)"
+          test "$actual" = '8837641f6fc06e2f5b8b333d9eef1ddb5ba1041f71974e8e49cfb1fec52636fc'
           mkdir -p dist
           cp "$apk" dist/antiKotleta.apk
       - uses: actions/upload-artifact@v4
