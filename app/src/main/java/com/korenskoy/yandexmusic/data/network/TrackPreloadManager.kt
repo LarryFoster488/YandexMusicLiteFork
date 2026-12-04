@@ -188,13 +188,13 @@ class TrackPreloadManager(
     }
 
     /** Tries the offered variants from the best down until one gives a link. */
-    private suspend fun resolveBest(trackId: String): ResolvedStream? {
+    private suspend fun resolveBest(trackId: String, collectDetails: Boolean = true): ResolvedStream? {
         // STEP 1: Attempt to get true Lossless (FLAC)
-        val losslessStream = tryResolveLossless(trackId)
+        val losslessStream = tryResolveLossless(trackId, collectDetails)
         if (losslessStream != null) return losslessStream
 
         // STEP 2: If FLAC is unavailable for this track, attempt to get HQ 320 kbps MP3 via get-file-info
-        val hqStream = tryResolveHq(trackId)
+        val hqStream = tryResolveHq(trackId, collectDetails)
         if (hqStream != null) return hqStream
 
         val offeredList = api.getTrackDownloadInfo(trackId).result.orEmpty()
@@ -255,7 +255,7 @@ class TrackPreloadManager(
         return null
     }
 
-    private suspend fun tryResolveLossless(trackId: String): ResolvedStream? {
+    private suspend fun tryResolveLossless(trackId: String, collectDetails: Boolean): ResolvedStream? {
         val numericId = LosslessSigner.parseNumericTrackId(trackId) ?: run {
             lastLosslessError[trackId] = "некорректный ID"
             return null
@@ -307,8 +307,11 @@ class TrackPreloadManager(
 
                     val quality = StreamQuality(codec, downloadInfo.bitrate?.takeIf { it > 0 } ?: 1411)
 
-                    val offeredList = try {
+                    // Playback already has a valid URL; offline downloads still need the full variant list.
+                    val offeredList = if (!collectDetails) emptyList() else try {
                         api.getTrackDownloadInfo(trackId).result.orEmpty()
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (_: Exception) {
                         emptyList()
                     }
@@ -325,6 +328,8 @@ class TrackPreloadManager(
                     finalError = err
                     Log.w("TrackPreloadManager", "get-file-info (${strategy.name}) returned no stream for $trackId: $err")
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 val httpErrorBody = (e as? retrofit2.HttpException)?.response()?.errorBody()?.string()
                 val parsed = extractServerError(httpErrorBody)
@@ -337,7 +342,7 @@ class TrackPreloadManager(
         return null
     }
 
-    private suspend fun tryResolveHq(trackId: String): ResolvedStream? {
+    private suspend fun tryResolveHq(trackId: String, collectDetails: Boolean): ResolvedStream? {
         val numericId = LosslessSigner.parseNumericTrackId(trackId) ?: return null
         val idString = numericId.toString()
 
@@ -373,8 +378,11 @@ class TrackPreloadManager(
                         continue
                     }
 
-                    val offeredList = try {
+                    // Playback already has a valid URL; offline downloads still need the full variant list.
+                    val offeredList = if (!collectDetails) emptyList() else try {
                         api.getTrackDownloadInfo(trackId).result.orEmpty()
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (_: Exception) {
                         emptyList()
                     }
@@ -386,6 +394,8 @@ class TrackPreloadManager(
                     Log.i("TrackPreloadManager", "Track $trackId resolved via get-file-info HQ (${strategy.name}): $desc")
                     return ResolvedStream(directUrl, quality, bestMp3, null)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.w("TrackPreloadManager", "get-file-info HQ (${strategy.name}) failed for $trackId: ${e.message}")
             }
@@ -430,7 +440,9 @@ class TrackPreloadManager(
         val deferred = inFlightRequests.computeIfAbsent(trackId) {
             scope.async(Dispatchers.IO) {
                 try {
-                    val stream = (if (soundMode.isCompatible()) resolveCompatible(trackId) else resolveBest(trackId)) ?: return@async null
+                    val started = android.os.SystemClock.elapsedRealtime()
+                    val stream = (if (soundMode.isCompatible()) resolveCompatible(trackId) else resolveBest(trackId, collectDetails = false)) ?: return@async null
+                    Log.d("TrackPreloadManager", "Playback URL resolved in ${android.os.SystemClock.elapsedRealtime() - started} ms (${stream.quality.codec})")
                     resolvedUrls[trackId] = CachedTrackUrl(stream.url, System.currentTimeMillis())
                     qualities[trackId] = stream.quality
                     stream.url

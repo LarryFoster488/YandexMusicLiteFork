@@ -9,3 +9,7 @@ Persistent portrait mini-player on My Wave; Material 3 tonal controls and warm a
 ## Glass v0.3 — UI performance
 
 Compose only the selected tab, preserving its saveable state and a short translation animation. Use cover-derived gradients instead of a full-screen blurred image on the main tabs; keep player blur. Remove expensive custom blurred shadows from the persistent navigation and mini-player. Keep audio changes from v0.2 untouched. No on-device frame timing has been measured yet.
+
+## Glass v0.4 — playback startup
+
+Return a successfully resolved FLAC/HQ playback URL without waiting for the optional quality-variant metadata request; download resolution still collects all variants. Keep the existing codec preference, fallback strategy and original-track selection. Reduce initial Media3 playback buffer from 2500 to 1000 ms, without changing recovery or ahead buffers. Propagate coroutine cancellation through the quality resolver and log successful resolution duration (no URL or credentials in the new log line). Actual latency and stutter rate require on-device tests. The quality detail list for direct FLAC/HQ streaming now shows the selected format rather than waiting for every offered variant.
