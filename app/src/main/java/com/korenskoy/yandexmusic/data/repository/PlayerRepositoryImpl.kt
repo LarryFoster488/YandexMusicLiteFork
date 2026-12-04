@@ -364,7 +364,9 @@ class PlayerRepositoryImpl(
         if (local != null) return local
         // A copy from the road reserve was chosen on purpose: a resolved stream must not replace it
         if (url.startsWith("file:")) return url
-        (preloadManager.getResolvedUrl(trackId) ?: url).takeIf { it.isNotBlank() }?.let { return it }
+        // An explicitly selected source (including a light stream) takes precedence over a cached URL.
+        url.takeIf { it.isNotBlank() }?.let { return it }
+        preloadManager.getResolvedUrl(trackId)?.let { return it }
         // No link was asked for because the track counted as downloaded, and its copy is gone (the card or the
         // flash drive was taken out): it plays from the network instead of failing
         return if (trackId.startsWith("radio_")) null else preloadManager.getOrFetchUrl(trackId)

@@ -18,7 +18,7 @@ import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 @OptIn(UnstableApi::class)
 object PlaybackBuffering {
     /** Start sooner on a healthy link; keep the larger recovery buffer after actual stalls. */
-    const val START_MS = 1_000
+    const val START_MS = 2_000
 
     /** Sound needed to go on after running dry: enough not to stop again at once. */
     const val AFTER_STALL_MS = 5_000

@@ -13,3 +13,8 @@ Compose only the selected tab, preserving its saveable state and a short transla
 ## Glass v0.4 — playback startup
 
 Return a successfully resolved FLAC/HQ playback URL without waiting for the optional quality-variant metadata request; download resolution still collects all variants. Keep the existing codec preference, fallback strategy and original-track selection. Reduce initial Media3 playback buffer from 2500 to 1000 ms, without changing recovery or ahead buffers. Propagate coroutine cancellation through the quality resolver and log successful resolution duration (no URL or credentials in the new log line). Actual latency and stutter rate require on-device tests. The quality detail list for direct FLAC/HQ streaming now shows the selected format rather than waiting for every offered variant.
+
+
+## Glass v0.5 — steady playback and permanent signing
+
+Raise the initial buffer to 2 seconds of audio; wait for 20 seconds of current-track headroom before warming the next player. Respect explicitly selected light-stream URLs rather than silently replacing them with cached heavy streams. Background playback already uses a media foreground service and network wake mode; OEM battery policy and actual network behavior still need device tests. CI requires the `ANTIKOTLETA_KEYSTORE_B64` and `ANTIKOTLETA_KEYSTORE_PASSWORD` repository secrets, with alias `antikotleta`, and verifies the expected certificate fingerprint before publishing. The private key is not committed. A first installation with this certificate may require uninstalling an older differently signed antiKotleta; future builds use the same certificate. Debug builds only.

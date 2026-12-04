@@ -10,6 +10,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
+      - name: Require permanent signing credentials
+        env:
+          KEYSTORE_B64: ${{ secrets.ANTIKOTLETA_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANTIKOTLETA_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE_B64" || -z "$KEYSTORE_PASSWORD" ]]; then
+            echo "::error::Add both antiKotleta signing secrets before building. Refusing to produce an APK with a random signing key."
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/antikotleta.p12"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -18,16 +30,31 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: gradle
-      - name: Build debug APK
+      - name: Validate keystore and build debug APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANTIKOTLETA_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANTIKOTLETA_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: antikotleta
         run: |
+          set -euo pipefail
+          export KEYSTORE_FILE="$RUNNER_TEMP/antikotleta.p12"
+          keytool -list -keystore "$KEYSTORE_FILE" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" >/dev/null
           chmod +x gradlew
           ./gradlew :app:assembleDebug --no-daemon
-      - name: Name APK
+      - name: Verify permanent signature and name APK
         run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          signer="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          "$signer" verify --print-certs "$apk" | tee "$RUNNER_TEMP/antikotleta-cert.txt"
+          grep -Fi 'Signer #1 certificate SHA-256 digest: 8837641f6fc06e2f5b8b333d9eef1ddb5ba1041f71974e8e49cfb1fec52636fc' "$RUNNER_TEMP/antikotleta-cert.txt"
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/antiKotleta.apk
+          cp "$apk" dist/antiKotleta.apk
       - uses: actions/upload-artifact@v4
         with:
           name: antiKotleta
           path: dist/antiKotleta.apk
           if-no-files-found: error
+      - name: Remove signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/antikotleta.p12"

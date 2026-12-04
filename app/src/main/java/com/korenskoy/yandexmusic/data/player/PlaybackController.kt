@@ -2015,7 +2015,7 @@ class PlaybackController @Inject constructor(
         // PlayerRepositoryImpl's prepareNextTrackEvent fires 25s before track end.
         if (current != null && (currentTrack.isLocal || preloadManager.hasPlayableCopy(current))) return
         standbyJob = scope.launch {
-            while (playerRepository.inTransition || playerRepository.bufferedAheadMs < 5_000L || playerRepository.currentTrackId.value != current) {
+            while (playerRepository.inTransition || playerRepository.bufferedAheadMs < RESERVE_HEADROOM_MS || playerRepository.currentTrackId.value != current) {
                 if (_currentTrack.value?.idString != current) return@launch
                 delay(STANDBY_POLL_MS)
             }
