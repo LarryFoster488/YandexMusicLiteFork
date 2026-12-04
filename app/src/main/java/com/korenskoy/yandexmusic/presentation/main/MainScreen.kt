@@ -29,6 +29,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import com.korenskoy.yandexmusic.presentation.hifi.LocalLinkState
 import com.korenskoy.yandexmusic.utils.CoverSize
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.key
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -318,18 +321,17 @@ fun MainScreen(
                     enter = fadeIn(HiFiMotion.standard()),
                     exit = fadeOut(HiFiMotion.quick())
                 ) {
-                    HiFiBackdrop(coverUrl = coverForTint)
+                    HiFiBackdrop() // Artwork tint is already supplied by LocalArtworkTint; no full-screen blur in the tabs.
                 }
-                // Nothing until the start tab is known: no other tab flashes on the way
-                if (tabKnown) AnimatedContent(
-                    targetState = currentTab,
-                    transitionSpec = {
-                        (fadeIn(HiFiMotion.standard()) + slideInVertically(HiFiMotion.standard()) { it / 100 }) togetherWith
-                            fadeOut(HiFiMotion.quick())
-                    },
-                    label = "tabs",
-                    modifier = Modifier.fillMaxSize()
-                ) { tab ->
+                // Only compose the active tab. A short layer translation keeps motion without
+                // drawing two whole screens, two lists or the wave spectrum at the same time.
+                if (tabKnown) key(currentTab) {
+                    val tab = currentTab
+                    val offset = remember { Animatable(if (lite) 0f else 6f) }
+                    LaunchedEffect(lite) {
+                        if (lite) offset.snapTo(0f) else offset.animateTo(0f, HiFiMotion.quick())
+                    }
+                    Box(Modifier.fillMaxSize().graphicsLayer { translationY = offset.value.dp.toPx() }) {
                     tabStates.SaveableStateProvider(tab.route) {
                         // An artist or album page covers the tab until Back (or another tab) closes it. Pages
                         // slide in from the right as they open and back out to the right on Back.
@@ -392,6 +394,7 @@ fun MainScreen(
                         }
                         }
                         }
+                    }
                     }
                 }
 

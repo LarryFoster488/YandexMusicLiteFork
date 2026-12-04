@@ -50,7 +50,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.korenskoy.yandexmusic.presentation.hifi.hifiSoftShadow
 import com.korenskoy.yandexmusic.presentation.hifi.hifiGlass
 import com.korenskoy.yandexmusic.presentation.hifi.HiFi
 import com.korenskoy.yandexmusic.presentation.hifi.HiFiMotion
@@ -71,11 +70,6 @@ private fun Modifier.glassBar(): Modifier {
     val palette = HiFi.palette
     val border = if (palette.isDark) Color.White.copy(alpha = 0.14f) else palette.glassBorder
     return this
-        .hifiSoftShadow(
-            BarShape,
-            18.dp,
-            color = if (palette.isDark) Color.Black.copy(alpha = 0.42f) else Color(0xFF11141C).copy(alpha = 0.14f)
-        )
         .hifiGlass(BarShape, fill = palette.barFill, border = border)
 }
 
@@ -106,7 +100,7 @@ fun FloatingGlassBottomBar(
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(tabHeight)) {
             val tabWidth = maxWidth / tabs.size
-            val indicatorX by animateDpAsState(tabWidth * activeIndex, HiFiMotion.spring(), label = "tab_indicator")
+            val indicatorX by animateDpAsState(tabWidth * activeIndex, HiFiMotion.standard(), label = "tab_indicator")
             Box(
                 modifier = Modifier
                     .offset { IntOffset(indicatorX.roundToPx(), 0) }

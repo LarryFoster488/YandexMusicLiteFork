@@ -69,11 +69,11 @@ fun HiFiBackdrop(
                     val maxDim = max(size.width, size.height)
                     val center = Offset(size.width * glowCenter.x, size.height * glowCenter.y)
                     val glowAlpha = if (palette.isDark) {
-                        if (liveBlur) 0.32f else 0.52f
+                        if (liveBlur) 0.24f else 0.40f
                     } else {
                         if (liveBlur) 0.14f else 0.22f
                     }
-                    val secondAlpha = if (palette.isDark) 0.22f else 0.12f
+                    val secondAlpha = if (palette.isDark) 0.17f else 0.12f
                     val glow = Brush.radialGradient(
                         colors = listOf(
                             tint.primary.copy(alpha = glowAlpha * intensity),
@@ -102,7 +102,6 @@ fun HiFiBackdrop(
                         drawRect(glow)
                         drawRect(second)
                         drawRect(vignette)
-                        if (palette.isDark) drawRect(Color.Black.copy(alpha = 0.24f))
                         if (bottomFade) drawRect(fade)
                     }
                 }

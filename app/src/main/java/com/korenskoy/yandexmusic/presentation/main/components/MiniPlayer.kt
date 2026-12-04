@@ -61,7 +61,6 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
-import com.korenskoy.yandexmusic.presentation.hifi.hifiSoftShadow
 import com.korenskoy.yandexmusic.presentation.hifi.hifiGlass
 import com.korenskoy.yandexmusic.R
 import com.korenskoy.yandexmusic.data.dto.TrackDetailsDto
@@ -146,11 +145,6 @@ fun MiniPlayer(
                 scaleX = 1f + 0.04f * lift
                 scaleY = 1f + 0.04f * lift
             }
-            .hifiSoftShadow(
-                MiniShape,
-                18.dp,
-                color = if (palette.isDark) Color.Black.copy(alpha = 0.42f) else Color(0xFF11141C).copy(alpha = 0.14f)
-            )
             .hifiGlass(MiniShape, fill = if (palette.isDark) Color(0xF221222B) else Color(0xFFF9F3EC), border = miniBorder)
             .clickable(role = Role.Button, onClickLabel = stringResource(R.string.cd_razvernut_pleer), onClick = onClick)
             .pointerInput(Unit) {
@@ -222,7 +216,6 @@ fun MiniPlayer(
             Box(
                 modifier = coverModifier
                     .size(46.dp)
-                    .hifiSoftShadow(RoundedCornerShape(12.dp), 8.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(if (track.isRadio) Color.White else palette.placeholder),
                 contentAlignment = Alignment.Center
