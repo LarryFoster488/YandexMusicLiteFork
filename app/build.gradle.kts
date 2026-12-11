@@ -64,8 +64,8 @@ android {
         applicationId = "dev.antikotleta.glass"
         minSdk = 25
         targetSdk = 36
-        versionCode = 73
-        versionName = "1.17.2"
+        versionCode = 74
+        versionName = "1.17.2.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

@@ -13,14 +13,22 @@ import com.korenskoy.yandexmusic.data.dto.TrackDetailsDto
 import com.korenskoy.yandexmusic.data.network.EncrawDecryptor
 import com.korenskoy.yandexmusic.data.network.LosslessSigner
 import com.korenskoy.yandexmusic.data.network.TimeSync
+import com.korenskoy.yandexmusic.data.network.TrackDownloadManager
 import com.korenskoy.yandexmusic.data.network.TrackPreloadManager
+import com.korenskoy.yandexmusic.data.network.YandexMusicApi
 import com.korenskoy.yandexmusic.data.player.BoostConfig
 import com.korenskoy.yandexmusic.data.player.EncrawDataSourceFactory
 import com.korenskoy.yandexmusic.data.player.LoudnessBoostProcessor
 import com.korenskoy.yandexmusic.data.player.OnlineRetryStep
 import com.korenskoy.yandexmusic.data.player.PlaybackQueue
+import com.korenskoy.yandexmusic.data.player.ReadThroughCacheDataSourceFactory
+import com.korenskoy.yandexmusic.data.player.SoundMode
+import com.korenskoy.yandexmusic.data.repository.AuthRepositoryImpl
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.Interceptor
@@ -40,6 +48,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import retrofit2.Retrofit
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 import javax.crypto.Cipher
@@ -175,6 +184,41 @@ class ReadThroughCacheAndNetworkResilienceTest {
         assertFalse(File(dir, "t_valid.part").exists())
         assertEquals(8192L, reserve.fileOf("t_valid")?.length())
         assertNull(reserve.fileOf("t_trunc"))
+    }
+
+    @Test
+    fun readThroughRejectsPartWhoseSizeNoLongerMatchesTheStream() = runBlocking {
+        val app: Application = ApplicationProvider.getApplicationContext()
+        val client = OkHttpClient()
+        val reserve = RoadReserve(app, client, Json)
+        reserve.clear()
+        val payload = ByteArray(64 * 1024).also { "fLaC".encodeToByteArray().copyInto(it) }
+        val url = "https://cdn.example/track.flac"
+        val trackId = "42"
+        val downloads = TrackDownloadManager(app, client)
+        val api = Retrofit.Builder().baseUrl("https://example.test/").build().create(YandexMusicApi::class.java)
+        val preload = TrackPreloadManager(api, downloads, client, AuthRepositoryImpl(app), SoundMode(flowOf(false), {}, { true }))
+        preload.seedForTest(trackId, url, TrackPreloadManager.StreamQuality("flac", 1411))
+        val window = ProtectedCacheWindow().apply { limitBytes = 1024L * 1024 }
+        val source = ReadThroughCacheDataSourceFactory(
+            DataSource.Factory { ByteArrayDataSource(payload) }, reserve, downloads, preload, window
+        ).createDataSource()
+
+        source.open(DataSpec.Builder().setUri(url).setKey(trackId).build())
+        val buffer = ByteArray(payload.size)
+        assertEquals(payload.size, source.read(buffer, 0, buffer.size))
+        assertEquals(C.RESULT_END_OF_INPUT, source.read(buffer, 0, buffer.size))
+        val part = File(reserve.tempDirFor(), "${trackId}_flac_1411.part")
+        assertEquals(payload.size.toLong(), part.length())
+        part.writeBytes(payload.copyOf(4096))
+        source.close()
+
+        withTimeout(5_000) {
+            while (!reserve.tryAcquireWrite(trackId)) delay(10)
+        }
+        reserve.releaseWrite(trackId)
+        assertFalse(part.exists())
+        assertNull(reserve.fileOf(trackId))
     }
 
     @Test

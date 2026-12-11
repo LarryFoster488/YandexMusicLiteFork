@@ -66,8 +66,8 @@ class GitHubUpdateManager @Inject constructor(
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
 
     // GitHub repository endpoint
-    private val repoOwner = "KorenskoyR"
-    private val repoName = "YandexMusicLite"
+    private val repoOwner = "LarryFoster488"
+    private val repoName = "YandexMusicLiteFork"
     private val releasesApiUrl = "https://api.github.com/repos/$repoOwner/$repoName/releases/latest"
 
     /**
@@ -97,14 +97,16 @@ class GitHubUpdateManager @Inject constructor(
             val localVersion = BuildConfig.VERSION_NAME.removePrefix("v").trim()
             if (!isVersionNewer(remoteVersion, localVersion)) return@withContext UpdateCheckResult.UpToDate(BuildConfig.VERSION_NAME)
             val apkUrl = "https://github.com/$repoOwner/$repoName/releases/download/$tag/$APK_NAME"
-            // Its size, where the server says it (the window shows it); not needed to go on
-            val size = runCatching {
-                okHttpClient.newCall(Request.Builder().url(apkUrl).head().header("User-Agent", "YandexMusicLite-Android").build())
-                    .execute().use { it.header("Content-Length")?.toLongOrNull() ?: 0L }
-            }.getOrDefault(0L)
+            val size = okHttpClient.newCall(Request.Builder().url(apkUrl).head().header("User-Agent", "YandexMusicLite-Android").build())
+                .execute().use { response ->
+                    if (!response.isSuccessful) {
+                        return@withContext UpdateCheckResult.Error(context.getString(R.string.update_err_no_apk, remoteVersion))
+                    }
+                    response.header("Content-Length")?.toLongOrNull() ?: 0L
+                }
             UpdateCheckResult.UpdateAvailable(
                 versionName = remoteVersion,
-                title = "Yandex Music Lite $tag",
+                title = "antiKotleta $tag",
                 changelog = context.getString(R.string.update_notes_default),
                 apkDownloadUrl = apkUrl,
                 apkSizeBytes = size
@@ -141,12 +143,12 @@ class GitHubUpdateManager @Inject constructor(
             val localVersion = BuildConfig.VERSION_NAME.removePrefix("v").trim()
 
             if (isVersionNewer(remoteVersion, localVersion)) {
-                val apkAsset = release.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
+                val apkAsset = release.assets.firstOrNull { it.name == APK_NAME }
                     ?: return@withContext UpdateCheckResult.Error(context.getString(R.string.update_err_no_apk, remoteVersion))
 
                 UpdateCheckResult.UpdateAvailable(
                     versionName = remoteVersion,
-                    title = release.name ?: "Yandex Music Lite v$remoteVersion",
+                    title = release.name ?: "antiKotleta v$remoteVersion",
                     changelog = cleanChangelog(release.body ?: "", context.getString(R.string.update_notes_default)),
                     apkDownloadUrl = apkAsset.browserDownloadUrl,
                     apkSizeBytes = apkAsset.size,
@@ -510,8 +512,8 @@ class GitHubUpdateManager @Inject constructor(
     }
 
     companion object {
-        /** The name every release's APK has (release.yml). */
-        const val APK_NAME = "YandexMusicLite.apk"
+        /** The APK name produced by antikotleta-debug.yml. */
+        const val APK_NAME = "antiKotleta.apk"
 
         /** The tag in a release page's address (…/releases/tag/v1.15.0); null for anything else. Pure; unit-tested. */
         fun tagFromLocation(location: String?): String? =

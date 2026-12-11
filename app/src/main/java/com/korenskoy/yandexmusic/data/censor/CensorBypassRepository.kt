@@ -1,6 +1,7 @@
 package com.korenskoy.yandexmusic.data.censor
 
 import android.content.Context
+import android.util.AtomicFile
 import android.util.Log
 import androidx.core.content.edit
 import com.korenskoy.yandexmusic.data.dto.TrackDetailsDto
@@ -31,7 +32,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -101,16 +101,20 @@ class CensorBypassRepository internal constructor(
     @Volatile
     private var index = Index()
 
+    private var cachedBodies: Map<String, String>? = emptyMap()
+
     private val _trackCount = MutableStateFlow(0)
     val trackCount: StateFlow<Int> = _trackCount.asStateFlow()
 
     private val _lastUpdatedAtMs = MutableStateFlow(0L)
     val lastUpdatedAtMs: StateFlow<Long> = _lastUpdatedAtMs.asStateFlow()
 
+    private val diskLoad = diskCacheFile?.let { file -> scope.launch { loadFromDisk(file) } }
+
     init {
-        if (diskCacheFile != null && okHttpClient != null) {
+        if (context != null && diskCacheFile != null && okHttpClient != null) {
             scope.launch {
-                loadFromDisk()
+                diskLoad?.join()
                 delay(INITIAL_SYNC_DELAY_MS)
                 while (isActive) {
                     runCatching { refreshNow() }
@@ -120,12 +124,16 @@ class CensorBypassRepository internal constructor(
         }
     }
 
-    private fun loadFromDisk() {
-        val file = diskCacheFile ?: return
-        if (!file.isFile || file.length() == 0L) return
-        val raw = runCatching { file.readText() }.getOrNull() ?: return
-        val parsed = parseStoredPayload(raw, json)
+    private fun loadFromDisk(file: File) {
+        val raw = runCatching { AtomicFile(file).readFully().decodeToString() }.getOrNull() ?: return
+        val objectPayload = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+        val bodies = indexSources.mapNotNull { url ->
+            (objectPayload?.get(url) as? JsonPrimitive)?.contentOrNull?.let { url to it }
+        }.toMap()
+        val parsed = if (bodies.isEmpty()) parseStoredPayload(raw, json)
+        else mergeIndices(bodies.values.map { parseIndex(it, json) })
         if (parsed.audioUrls.isEmpty()) return
+        cachedBodies = bodies.takeIf { it.isNotEmpty() }
         index = parsed
         _trackCount.value = parsed.audioUrls.size
         _lastUpdatedAtMs.value = prefs?.getLong(KEY_LAST_UPDATED_MS, file.lastModified()) ?: file.lastModified()
@@ -139,36 +147,44 @@ class CensorBypassRepository internal constructor(
 
     suspend fun refreshNow(): Boolean = withContext(Dispatchers.IO) {
         val client = okHttpClient ?: return@withContext false
+        diskLoad?.join()
         syncMutex.withLock {
-            val fetchedBodies = mutableListOf<String>()
-            val parsedParts = mutableListOf<Index>()
+            val bodies = linkedMapOf<String, String>()
+            val parts = mutableListOf<Index>()
+            var refreshed = 0
             for (url in indexSources) {
-                val body = fetchWithMirrorFallback(client, url) ?: continue
-                val parsed = parseIndex(body, json)
-                if (parsed.audioUrls.isNotEmpty() || parsed.lyricsUrls.isNotEmpty()) {
-                    fetchedBodies += body
-                    parsedParts += parsed
+                val fetched = fetchWithMirrorFallback(client, url)
+                if (fetched != null) {
+                    bodies[url] = fetched.first
+                    parts += fetched.second
+                    refreshed++
+                } else {
+                    val saved = cachedBodies?.get(url) ?: continue
+                    bodies[url] = saved
+                    parts += parseIndex(saved, json)
                 }
             }
-            if (parsedParts.isEmpty()) return@withLock false
-            val merged = mergeIndices(parsedParts)
+            // Legacy payloads lost source identity, so keep them until all sources can be migrated.
+            if (refreshed == 0 || (cachedBodies == null && refreshed != indexSources.size)) return@withLock false
+            val merged = mergeIndices(parts)
             if (merged.audioUrls.isEmpty()) return@withLock false
 
             diskCacheFile?.let { target ->
                 runCatching {
-                    target.parentFile?.mkdirs()
-                    val encoded = if (fetchedBodies.size == 1) fetchedBodies.first()
-                    else json.encodeToString(JsonArray.serializer(), JsonArray(fetchedBodies.map { JsonPrimitive(it) }))
-                    val tmp = File(target.parentFile, "$INDEX_FILE_NAME.tmp")
-                    tmp.writeText(encoded)
-                    if (!tmp.renameTo(target)) {
-                        tmp.copyTo(target, overwrite = true)
-                        tmp.delete()
+                    val cache = AtomicFile(target)
+                    val output = cache.startWrite()
+                    try {
+                        output.write(JsonObject(bodies.mapValues { JsonPrimitive(it.value) }).toString().encodeToByteArray())
+                        cache.finishWrite(output)
+                    } catch (e: IOException) {
+                        cache.failWrite(output)
+                        throw e
                     }
-                }
+                }.onFailure { Log.w(TAG, "Could not save original tracks index", it) }
             }
             val now = System.currentTimeMillis()
             prefs?.edit { putLong(KEY_LAST_UPDATED_MS, now) }
+            cachedBodies = bodies
             index = merged
             _trackCount.value = merged.audioUrls.size
             _lastUpdatedAtMs.value = now
@@ -176,10 +192,12 @@ class CensorBypassRepository internal constructor(
         }
     }
 
-    private fun fetchWithMirrorFallback(client: OkHttpClient, primaryUrl: String): String? {
+    private fun fetchWithMirrorFallback(client: OkHttpClient, primaryUrl: String): Pair<String, Index>? {
         val candidates = listOfNotNull(primaryUrl, toJsDelivrMirror(primaryUrl)).distinct()
         for (url in candidates) {
-            fetchSingleUrl(client, url)?.let { return it }
+            val body = fetchSingleUrl(client, url) ?: continue
+            val parsed = parseIndex(body, json)
+            if (parsed.audioUrls.isNotEmpty() || parsed.lyricsUrls.isNotEmpty()) return body to parsed
         }
         return null
     }
@@ -496,7 +514,7 @@ class CensorBypassRepository internal constructor(
             }
 
             // Variant A: list_v2.json (FkCensorData / FckCensorDataAdditional)
-            val sources = sourcesEl.jsonArray
+            val sources = sourcesEl as? JsonArray ?: return Index()
             val audioUrls = LinkedHashMap<String, String>(2500)
             val allAudio = LinkedHashMap<String, MutableList<String>>(2500)
             val lyricsUrls = LinkedHashMap<String, String>(900)
@@ -525,12 +543,12 @@ class CensorBypassRepository internal constructor(
             allAudio: MutableMap<String, MutableList<String>>,
             metaById: MutableMap<String, TrackMeta>
         ) {
-            val storages = sourceObj["tracksStorages"]?.jsonArray ?: return
+            val storages = sourceObj["tracksStorages"] as? JsonArray ?: return
             for (storageEl in storages) {
                 val storage = storageEl as? JsonObject ?: continue
-                val template = storage["urlTemplate"]?.jsonPrimitive?.contentOrNull ?: continue
+                val template = (storage["urlTemplate"] as? JsonPrimitive)?.contentOrNull ?: continue
                 val normalizedTemplate = normalizeUrl(template)
-                val trackIds = storage["trackIds"]?.jsonArray ?: continue
+                val trackIds = storage["trackIds"] as? JsonArray ?: continue
                 for (entry in trackIds) {
                     val (id, durationMs, version) = extractStorageEntry(entry)
                     if (id.isEmpty()) continue

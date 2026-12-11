@@ -83,10 +83,29 @@ class UpdateRequestsTest {
         assertTrue("the answer is still read: $result", result is UpdateCheckResult.UpToDate)
         val request = sent.single()
         assertEquals("api.github.com", request.url.host)
+        assertEquals("/repos/LarryFoster488/YandexMusicLiteFork/releases/latest", request.url.encodedPath)
         assertNull(request.header("Authorization"))
         assertNull(request.header("X-Yandex-Music-Client"))
         assertEquals("YandexMusicLite-Android", request.header("User-Agent"))
         assertEquals("application/vnd.github.v3+json", request.header("Accept"))
+    }
+
+    @Test
+    fun updatesSelectAntiKotletaApkFromTheForkRelease() = runBlocking {
+        val apkUrl = "https://github.com/LarryFoster488/YandexMusicLiteFork/releases/download/v99.0.0/antiKotleta.apk"
+        val manager = GitHubUpdateManager(context, update.answering("""
+            {
+                "tag_name": "v99.0.0",
+                "assets": [
+                    {"name":"YandexMusicLite.apk","browser_download_url":"https://example.com/upstream.apk","size":1},
+                    {"name":"antiKotleta.apk","browser_download_url":"$apkUrl","size":2}
+                ]
+            }
+        """.trimIndent()))
+
+        val result = manager.checkForUpdates() as UpdateCheckResult.UpdateAvailable
+
+        assertEquals(apkUrl, result.apkDownloadUrl)
     }
 
     @Test

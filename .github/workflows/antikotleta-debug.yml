@@ -70,8 +70,12 @@ jobs:
           test "$actual" = '8837641f6fc06e2f5b8b333d9eef1ddb5ba1041f71974e8e49cfb1fec52636fc'
           mkdir -p dist
           cp "$apk" dist/antiKotleta.apk
-      - name: Audio regression tests
-        run: ./gradlew :app:testDebugUnitTest --tests '*AudioSessionAndFocusChaosTest' --tests '*NewPlaybackRulesTest' --tests '*LosslessCryptoTest' --tests '*SyncedLyricsTest' --tests '*PlayerExpansionAndStartupTest' --no-daemon
+      - name: Regression tests
+        run: >
+          ./gradlew :app:testDebugUnitTest --no-daemon
+          --tests '*AudioSessionAndFocusChaosTest' --tests '*NewPlaybackRulesTest'
+          --tests '*LosslessCryptoTest' --tests '*SyncedLyricsTest' --tests '*PlayerExpansionAndStartupTest'
+          --tests '*UpdateRequestsTest' --tests '*CensorBypassV2Test' --tests '*ReadThroughCacheAndNetworkResilienceTest'
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.APK_ARTIFACT }}

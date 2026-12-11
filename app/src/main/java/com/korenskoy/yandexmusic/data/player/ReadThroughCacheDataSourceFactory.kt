@@ -182,14 +182,15 @@ class ReadThroughCacheDataSourceFactory(
             outputStream = null
             streamQuality = null
 
-            runCatching { out?.flush() }
-            runCatching { out?.close() }
+            val closed = out != null && runCatching { out.close() }.isSuccess
 
             val complete = eofReached &&
                 !ioFailed &&
+                closed &&
                 part != null &&
                 quality != null &&
                 bytesWritten >= AudioHeaderValidator.MIN_REAL_AUDIO_BYTES &&
+                part.length() == bytesWritten &&
                 (expectedLength <= 0L || bytesWritten == expectedLength) &&
                 AudioHeaderValidator.isValidAudio(headerBuf, headerSize, quality.codec)
 

@@ -44,6 +44,48 @@ class CensorBypassV2Test {
     private val json = Json { ignoreUnknownKeys = true }
 
     @Test
+    fun partialRefreshPreservesLegacyCacheUntilMigrationAndKeepsFailedSourcesAfterRestart() = runBlocking {
+        fun trackUrl(id: Int) = "https://huggingface.co/datasets/naloz/YMliberty/resolve/main/$id.mp3"
+        fun payload(id: Int) = """{"tracks":{"$id":"${trackUrl(id)}"}}"""
+        val cache = File.createTempFile("original-tracks", ".json").apply {
+            writeText("""{"tracks":{"1":"${trackUrl(1)}","2":"${trackUrl(2)}"}}""")
+        }
+        try {
+            var firstTrack = 3
+            var secondBody = """{"sources":{}}"""
+            val client = OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                val body = if (request.url.encodedPath == "/first") payload(firstTrack) else secondBody
+                Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                    .body(body.toResponseBody("application/json".toMediaType())).build()
+            }.build()
+            fun repository() = CensorBypassRepository(
+                null, client, json, MutableStateFlow(true), cache, null,
+                listOf("https://example.test/first", "https://example.test/second")
+            )
+
+            val before = repository()
+            assertFalse(before.refreshNow())
+            assertEquals(trackUrl(1), before.audioUrlFor("1"))
+            assertEquals(trackUrl(2), before.audioUrlFor("2"))
+
+            secondBody = payload(2)
+            assertTrue(before.refreshNow())
+            assertNull(before.audioUrlFor("1"))
+
+            firstTrack = 4
+            secondBody = """{"sources":{}}"""
+            val after = repository()
+            assertTrue(after.refreshNow())
+            assertEquals(trackUrl(4), after.audioUrlFor("4"))
+            assertEquals(trackUrl(2), after.audioUrlFor("2"))
+            assertNull(after.audioUrlFor("3"))
+        } finally {
+            cache.delete()
+        }
+    }
+
+    @Test
     fun toJsDelivrMirrorConvertsBothRawFormatsPreservingVersionQuery() {
         assertEquals(
             "https://cdn.jsdelivr.net/gh/fcensor-data/FkCensorData_01@main/tracks/1001?v=42",
