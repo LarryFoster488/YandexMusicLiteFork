@@ -3,8 +3,8 @@ package com.korenskoy.yandexmusic.data.network
 import com.korenskoy.yandexmusic.data.censor.CensorBypassRepository
 import com.korenskoy.yandexmusic.data.dto.TrackDetailsDto
 import android.util.Log
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -39,6 +39,7 @@ class TrackPreloadManager(
         censorBypass: CensorBypassRepository
     ) : this(api, downloadManager, okHttpClient, authRepository, soundMode, networkMonitor::isCurrentlyConnected, censorBypass)
     private data class CachedTrackUrl(val url: String, val fetchedAtMs: Long)
+    private data class CachedMirrors(val urls: List<String>, val fetchedAtMs: Long)
 
     /**
      * A playable link and what it is. [bestMp3] is the best MP3 offered: what a file downloaded before 1.6
@@ -58,7 +59,12 @@ class TrackPreloadManager(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val resolvedUrls = ConcurrentHashMap<String, CachedTrackUrl>()
+    private val resolvedMirrors = ConcurrentHashMap<String, CachedMirrors>()
     private val inFlightRequests = ConcurrentHashMap<String, Deferred<String?>>()
+    @Volatile
+    private var stickyLosslessStrategyName: String? = null
+    @Volatile
+    private var stickyHqStrategyName: String? = null
 
     data class StreamQuality(val codec: String, val bitrateKbps: Int) {
         val isLossless: Boolean get() = codec.startsWith("flac", ignoreCase = true)
@@ -78,9 +84,36 @@ class TrackPreloadManager(
         val cached = resolvedUrls[trackId] ?: return null
         if (System.currentTimeMillis() - cached.fetchedAtMs > URL_TTL_MS) {
             resolvedUrls.remove(trackId)
+            resolvedMirrors.remove(trackId)
             return null
         }
         return cached.url
+    }
+
+    /** Returns the next unused CDN mirror URL from previously resolved [streamUrls], or null if exhausted. */
+    fun nextMirrorUrl(trackId: String, triedUrls: Set<String>): String? {
+        val cached = resolvedMirrors[trackId] ?: return null
+        if (System.currentTimeMillis() - cached.fetchedAtMs > URL_TTL_MS) {
+            resolvedMirrors.remove(trackId)
+            return null
+        }
+        val next = cached.urls.firstOrNull { it !in triedUrls } ?: return null
+        resolvedUrls[trackId] = CachedTrackUrl(next, cached.fetchedAtMs)
+        return next
+    }
+
+    /** Resolves a track stream for Unified Read-Through / Reserve caching in user's chosen quality (incl. FLAC). */
+    suspend fun resolveForCache(trackId: String, track: TrackDetailsDto? = null): ResolvedStream? =
+        resolveForDownload(trackId, track)
+
+    /** Quality degradation step: attempts HQ 320 kbps MP3 via get-file-info when FLAC stream fails or stalls. */
+    suspend fun resolveHqFallback(trackId: String): ResolvedStream? = withContext(Dispatchers.IO) {
+        val stream = tryResolveHq(trackId) ?: return@withContext null
+        val now = System.currentTimeMillis()
+        resolvedUrls[trackId] = CachedTrackUrl(stream.url, now)
+        resolvedMirrors[trackId] = CachedMirrors(listOf(stream.url) + stream.fallbackUrls, now)
+        qualities[trackId] = stream.quality
+        stream
     }
 
     /**
@@ -188,13 +221,13 @@ class TrackPreloadManager(
     }
 
     /** Tries the offered variants from the best down until one gives a link. */
-    private suspend fun resolveBest(trackId: String, collectDetails: Boolean = true): ResolvedStream? {
+    private suspend fun resolveBest(trackId: String): ResolvedStream? {
         // STEP 1: Attempt to get true Lossless (FLAC)
-        val losslessStream = tryResolveLossless(trackId, collectDetails)
+        val losslessStream = tryResolveLossless(trackId)
         if (losslessStream != null) return losslessStream
 
         // STEP 2: If FLAC is unavailable for this track, attempt to get HQ 320 kbps MP3 via get-file-info
-        val hqStream = tryResolveHq(trackId, collectDetails)
+        val hqStream = tryResolveHq(trackId)
         if (hqStream != null) return hqStream
 
         val offeredList = api.getTrackDownloadInfo(trackId).result.orEmpty()
@@ -255,7 +288,7 @@ class TrackPreloadManager(
         return null
     }
 
-    private suspend fun tryResolveLossless(trackId: String, collectDetails: Boolean): ResolvedStream? {
+    private suspend fun tryResolveLossless(trackId: String): ResolvedStream? {
         val numericId = LosslessSigner.parseNumericTrackId(trackId) ?: run {
             lastLosslessError[trackId] = "некорректный ID"
             return null
@@ -263,7 +296,15 @@ class TrackPreloadManager(
         val idString = numericId.toString()
         var finalError: String? = null
 
-        for (strategy in LosslessSigner.LOSSLESS_STRATEGIES) {
+        val sticky = stickyLosslessStrategyName
+        val orderedStrategies = if (sticky != null) {
+            LosslessSigner.LOSSLESS_STRATEGIES.sortedByDescending { it.name == sticky }
+        } else {
+            LosslessSigner.LOSSLESS_STRATEGIES
+        }
+
+        for (strategy in orderedStrategies) {
+            if (strategy.key.isBlank()) continue
             try {
                 val sign = LosslessSigner.signFileInfo(
                     numericTrackId = numericId,
@@ -299,31 +340,24 @@ class TrackPreloadManager(
                         continue
                     }
 
-                    val directUrl = downloadInfo.streamUrls.first()
                     val encrawKey = downloadInfo.key
-                    val playableUrl = if (!encrawKey.isNullOrBlank() && strategy.transport == "encraw") {
-                        "$directUrl#encraw_key=$encrawKey"
-                    } else directUrl
-
+                    val allPlayableUrls = downloadInfo.streamUrls.map { mirror ->
+                        if (!encrawKey.isNullOrBlank() && strategy.transport == "encraw") {
+                            "$mirror#encraw_key=$encrawKey"
+                        } else mirror
+                    }
+                    val playableUrl = allPlayableUrls.first()
+                    val fallbackUrls = allPlayableUrls.drop(1)
                     val quality = StreamQuality(codec, downloadInfo.bitrate?.takeIf { it > 0 } ?: 1411)
 
-                    // Playback already has a valid URL; offline downloads still need the full variant list.
-                    val offeredList = if (!collectDetails) emptyList() else try {
-                        api.getTrackDownloadInfo(trackId).result.orEmpty()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        emptyList()
-                    }
-                    val bestMp3 = offeredList.filter { !it.preview && it.codec.equals("mp3", ignoreCase = true) }
-                        .maxByOrNull { it.bitrateInKbps }?.let { StreamQuality(it.codec, it.bitrateInKbps) }
+                    stickyLosslessStrategyName = strategy.name
                     val label = "FLAC Lossless"
-                    val desc = label + if (offeredList.isNotEmpty()) " · " + StreamVariants.describe(offeredList) else ""
-                    offered[trackId] = desc
+                    offered[trackId] = label
                     lastLosslessError.remove(trackId)
-                    Log.i("TrackPreloadManager", "Track $trackId resolved via get-file-info (${strategy.name}): $desc")
-                    return ResolvedStream(playableUrl, quality, bestMp3, encrawKey)
+                    Log.i("TrackPreloadManager", "Track $trackId resolved via get-file-info (${strategy.name}): $label (${allPlayableUrls.size} CDN mirrors)")
+                    return ResolvedStream(playableUrl, quality, null, encrawKey, fallbackUrls)
                 } else {
+                    if (stickyLosslessStrategyName == strategy.name) stickyLosslessStrategyName = null
                     val err = response.failureReason ?: "нет аудиопотока"
                     finalError = err
                     Log.w("TrackPreloadManager", "get-file-info (${strategy.name}) returned no stream for $trackId: $err")
@@ -331,6 +365,7 @@ class TrackPreloadManager(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (stickyLosslessStrategyName == strategy.name) stickyLosslessStrategyName = null
                 val httpErrorBody = (e as? retrofit2.HttpException)?.response()?.errorBody()?.string()
                 val parsed = extractServerError(httpErrorBody)
                 finalError = parsed ?: e.message ?: e.javaClass.simpleName
@@ -342,11 +377,19 @@ class TrackPreloadManager(
         return null
     }
 
-    private suspend fun tryResolveHq(trackId: String, collectDetails: Boolean): ResolvedStream? {
+    private suspend fun tryResolveHq(trackId: String): ResolvedStream? {
         val numericId = LosslessSigner.parseNumericTrackId(trackId) ?: return null
         val idString = numericId.toString()
 
-        for (strategy in LosslessSigner.HQ_STRATEGIES) {
+        val stickyHq = stickyHqStrategyName
+        val orderedHq = if (stickyHq != null) {
+            LosslessSigner.HQ_STRATEGIES.sortedByDescending { it.name == stickyHq }
+        } else {
+            LosslessSigner.HQ_STRATEGIES
+        }
+
+        for (strategy in orderedHq) {
+            if (strategy.key.isBlank()) continue
             try {
                 val sign = LosslessSigner.signFileInfo(
                     numericTrackId = numericId,
@@ -367,7 +410,9 @@ class TrackPreloadManager(
                 )
                 val downloadInfo = response.activeDownloadInfo
                 if (downloadInfo != null && downloadInfo.streamUrls.isNotEmpty() && !downloadInfo.isPreview) {
-                    val directUrl = downloadInfo.streamUrls.first()
+                    val allUrls = downloadInfo.streamUrls
+                    val directUrl = allUrls.first()
+                    val fallbackUrls = allUrls.drop(1)
                     val codec = downloadInfo.codec?.lowercase() ?: "mp3"
                     val bitrate = downloadInfo.bitrate?.takeIf { it > 0 } ?: 320
                     val quality = StreamQuality(codec, bitrate)
@@ -378,25 +423,18 @@ class TrackPreloadManager(
                         continue
                     }
 
-                    // Playback already has a valid URL; offline downloads still need the full variant list.
-                    val offeredList = if (!collectDetails) emptyList() else try {
-                        api.getTrackDownloadInfo(trackId).result.orEmpty()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        emptyList()
-                    }
-                    val bestMp3 = offeredList.filter { !it.preview && it.codec.equals("mp3", ignoreCase = true) }
-                        .maxByOrNull { it.bitrateInKbps }?.let { StreamQuality(it.codec, it.bitrateInKbps) }
+                    stickyHqStrategyName = strategy.name
                     val label = "${quality.codec.uppercase()} ${quality.bitrateKbps}"
-                    val desc = label + if (offeredList.isNotEmpty()) " · " + StreamVariants.describe(offeredList) else ""
-                    offered[trackId] = desc
-                    Log.i("TrackPreloadManager", "Track $trackId resolved via get-file-info HQ (${strategy.name}): $desc")
-                    return ResolvedStream(directUrl, quality, bestMp3, null)
+                    offered[trackId] = label
+                    Log.i("TrackPreloadManager", "Track $trackId resolved via get-file-info HQ (${strategy.name}): $label")
+                    return ResolvedStream(directUrl, quality, quality, null, fallbackUrls)
+                } else if (stickyHqStrategyName == strategy.name) {
+                    stickyHqStrategyName = null
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (stickyHqStrategyName == strategy.name) stickyHqStrategyName = null
                 Log.w("TrackPreloadManager", "get-file-info HQ (${strategy.name}) failed for $trackId: ${e.message}")
             }
         }
@@ -412,6 +450,7 @@ class TrackPreloadManager(
 
     fun evictUrl(trackId: String) {
         resolvedUrls.remove(trackId)
+        resolvedMirrors.remove(trackId)
         inFlightRequests.remove(trackId)?.cancel()
     }
 
@@ -434,16 +473,18 @@ class TrackPreloadManager(
     private suspend fun fetchOrAwait(trackId: String): String? {
         if (trackId.startsWith("radio_")) return null
         if (playableUri(trackId) != null) return null
-        // Reuse any valid, already-selected stream. A mode change or playback error evicts it.
+        // Preserve the fork’s fast switching: a valid selected URL is reused until evicted.
         getResolvedUrl(trackId)?.let { return it }
 
         val deferred = inFlightRequests.computeIfAbsent(trackId) {
             scope.async(Dispatchers.IO) {
                 try {
                     val started = android.os.SystemClock.elapsedRealtime()
-                    val stream = (if (soundMode.isCompatible()) resolveCompatible(trackId) else resolveBest(trackId, collectDetails = false)) ?: return@async null
+                    val stream = (if (soundMode.isCompatible()) resolveCompatible(trackId) else resolveBest(trackId)) ?: return@async null
                     Log.d("TrackPreloadManager", "Playback URL resolved in ${android.os.SystemClock.elapsedRealtime() - started} ms (${stream.quality.codec})")
-                    resolvedUrls[trackId] = CachedTrackUrl(stream.url, System.currentTimeMillis())
+                    val now = System.currentTimeMillis()
+                    resolvedUrls[trackId] = CachedTrackUrl(stream.url, now)
+                    resolvedMirrors[trackId] = CachedMirrors(listOf(stream.url) + stream.fallbackUrls, now)
                     qualities[trackId] = stream.quality
                     stream.url
                 } catch (e: CancellationException) {
@@ -468,6 +509,7 @@ class TrackPreloadManager(
 
     fun clearCache() {
         resolvedUrls.clear()
+        resolvedMirrors.clear()
         inFlightRequests.values.forEach { it.cancel() }
         inFlightRequests.clear()
     }
@@ -490,8 +532,10 @@ class TrackPreloadManager(
                 )
             }
             null
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Log.e("TrackPreloadManager", "Error parsing XML for url: $infoUrl", e)
+            Log.e("TrackPreloadManager", "Error parsing stream metadata", e)
             null
         }
     }

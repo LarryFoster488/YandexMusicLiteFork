@@ -221,6 +221,20 @@ class CensorBypassRepository internal constructor(
     fun nextFallbackUrl(track: TrackDetailsDto, triedUrls: Set<String>): String? =
         resolveUrls(track).firstOrNull { it !in triedUrls }
 
+    /** Playback variant ordering that prioritizes cdn.jsdelivr.net CDN mirrors before raw GitHub origins. */
+    fun nextPreferredFallbackUrl(track: TrackDetailsDto, triedUrls: Set<String>): String? {
+        val urls = resolveUrls(track)
+        if (urls.isEmpty()) return null
+        val prioritized = urls.sortedBy { url ->
+            when {
+                url.contains("cdn.jsdelivr.net") -> 0
+                url.contains("huggingface.co") -> 1
+                else -> 2
+            }
+        }
+        return prioritized.firstOrNull { it !in triedUrls }
+    }
+
     private fun matchByMetadata(track: TrackDetailsDto): String? {
         val rawTitle = track.title?.takeIf { it.isNotBlank() } ?: return null
         val normTitle = normalizeTitle(rawTitle)
@@ -260,7 +274,7 @@ class CensorBypassRepository internal constructor(
             return@withContext runCatching { cached.readText() }.getOrNull()
         }
         val client = okHttpClient ?: return@withContext null
-        val candidates = listOfNotNull(url, toJsDelivrMirror(url)).distinct()
+        val candidates = listOfNotNull(toJsDelivrMirror(url), url).distinct()
         for (candidate in candidates) {
             val lrc = runCatching {
                 client.newCall(Request.Builder().url(candidate).build()).execute().use { response ->
@@ -289,6 +303,12 @@ class CensorBypassRepository internal constructor(
         private const val ADDITIONAL_INDEX_URL = "https://raw.githubusercontent.com/seuyh/FckCensorDataAdditional/main/list_v2.json"
         private const val LIBERTY_INDEX_URL = "https://raw.githubusercontent.com/gagayhhad-tech/ym-liberty-db/main/list.json"
         internal val DEFAULT_INDEX_SOURCES = listOf(FK_INDEX_URL, ADDITIONAL_INDEX_URL, LIBERTY_INDEX_URL)
+
+        private val NON_ALNUM_SPACES = Regex("[^\\p{L}\\p{N}\\s]")
+        private val MULTI_SPACE = Regex("\\s+")
+        private val FEAT_PARENS = Regex("\\((feat\\.|ft\\.)[^)]*\\)", RegexOption.IGNORE_CASE)
+        private val FEAT_TAIL = Regex("(feat\\.|ft\\.).*$", RegexOption.IGNORE_CASE)
+        private val SPLIT_NON_ALNUM = Regex("[^\\p{L}\\p{N}]+")
 
         private const val INDEX_FILE_NAME = "original_tracks_index.json"
         private const val LYRICS_DIR_NAME = "original_lyrics"
@@ -350,25 +370,25 @@ class CensorBypassRepository internal constructor(
         internal fun normalizeArtist(raw: String): String =
             raw.lowercase(Locale.ROOT)
                 .replace('ё', 'е')
-                .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
-                .replace(Regex("\\s+"), " ")
+                .replace(NON_ALNUM_SPACES, " ")
+                .replace(MULTI_SPACE, " ")
                 .trim()
 
         internal fun normalizeTitle(raw: String): String {
             val noFeat = raw
-                .replace(Regex("\\((feat\\.|ft\\.)[^)]*\\)", RegexOption.IGNORE_CASE), " ")
-                .replace(Regex("(feat\\.|ft\\.).*$", RegexOption.IGNORE_CASE), " ")
+                .replace(FEAT_PARENS, " ")
+                .replace(FEAT_TAIL, " ")
             return noFeat.lowercase(Locale.ROOT)
                 .replace('ё', 'е')
-                .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
-                .replace(Regex("\\s+"), " ")
+                .replace(NON_ALNUM_SPACES, " ")
+                .replace(MULTI_SPACE, " ")
                 .trim()
         }
 
         internal fun versionMarkers(rawTitle: String): Set<String> {
             val tokens = rawTitle.lowercase(Locale.ROOT)
                 .replace('ё', 'е')
-                .split(Regex("[^\\p{L}\\p{N}]+"))
+                .split(SPLIT_NON_ALNUM)
                 .filter { it.isNotEmpty() }
             return tokens.filterTo(mutableSetOf()) { it in VERSION_MARKERS }
         }

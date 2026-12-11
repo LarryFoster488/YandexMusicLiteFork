@@ -48,6 +48,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -82,6 +83,7 @@ object MiniGesture {
     /** Sideways past 100 dp dismisses; up past 48 dp opens the player. */
     const val DISMISS_DP = 100f
     const val OPEN_DP = 48f
+    const val OPEN_VELOCITY_Y = -450f
 
     fun axisOf(dx: Float, dy: Float): Axis = when {
         dx == 0f && dy == 0f -> Axis.NONE
@@ -89,9 +91,9 @@ object MiniGesture {
         else -> Axis.VERTICAL
     }
 
-    fun outcome(axis: Axis, offsetX: Float, offsetY: Float, density: Float): Outcome = when {
+    fun outcome(axis: Axis, offsetX: Float, offsetY: Float, density: Float, velocityY: Float = 0f): Outcome = when {
         axis == Axis.HORIZONTAL && abs(offsetX) > DISMISS_DP * density -> Outcome.DISMISS
-        axis == Axis.VERTICAL && -offsetY > OPEN_DP * density * 0.6f -> Outcome.OPEN
+        axis == Axis.VERTICAL && (-offsetY > OPEN_DP * density * 0.6f || velocityY < OPEN_VELOCITY_Y) -> Outcome.OPEN
         else -> Outcome.NONE
     }
 }
@@ -150,10 +152,15 @@ fun MiniPlayer(
             .pointerInput(Unit) {
                 // The first clear movement decides: sideways dismisses, upwards opens the player
                 var axis = MiniGesture.Axis.NONE
+                val velocityTracker = VelocityTracker()
                 detectDragGestures(
-                    onDragStart = { axis = MiniGesture.Axis.NONE },
+                    onDragStart = {
+                        axis = MiniGesture.Axis.NONE
+                        velocityTracker.resetTracking()
+                    },
                     onDragEnd = {
-                        when (MiniGesture.outcome(axis, offsetX.value, offsetY.value, density.density)) {
+                        val vy = velocityTracker.calculateVelocity().y
+                        when (MiniGesture.outcome(axis, offsetX.value, offsetY.value, density.density, vy)) {
                             MiniGesture.Outcome.DISMISS -> scope.launch {
                                 offsetX.animateTo(if (offsetX.value > 0) 1000f else -1000f)
                                 dismiss()
@@ -169,6 +176,7 @@ fun MiniPlayer(
                         }
                     },
                     onDragCancel = {
+                        velocityTracker.resetTracking()
                         scope.launch {
                             launch { offsetX.animateTo(0f) }
                             offsetY.animateTo(0f)
@@ -176,6 +184,7 @@ fun MiniPlayer(
                     }
                 ) { change, drag ->
                     change.consume()
+                    velocityTracker.addPosition(change.uptimeMillis, change.position)
                     if (axis == MiniGesture.Axis.NONE) {
                         axis = MiniGesture.axisOf(drag.x, drag.y)
                         // Sideways does nothing when swiping away is off: a bump in the car must not stop the music

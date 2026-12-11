@@ -1,7 +1,7 @@
 name: antiKotleta debug APK
 on:
   push:
-    branches: [antikotleta-glass]
+    branches: [antikotleta-glass, antikotleta-v0.6]
   workflow_dispatch:
 permissions:
   contents: read
@@ -35,12 +35,21 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.ANTIKOTLETA_KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.ANTIKOTLETA_KEYSTORE_PASSWORD }}
           KEY_ALIAS: antikotleta
+          YANDEX_ANDROID_SIGN_KEY: ${{ secrets.YANDEX_ANDROID_SIGN_KEY }}
+          YANDEX_DESKTOP_SIGN_KEY: ${{ secrets.YANDEX_DESKTOP_SIGN_KEY }}
+          YANDEX_WEB_SIGN_KEY: ${{ secrets.YANDEX_WEB_SIGN_KEY }}
         run: |
           set -euo pipefail
           export KEYSTORE_FILE="$RUNNER_TEMP/antikotleta.p12"
           keytool -list -keystore "$KEYSTORE_FILE" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" >/dev/null
           chmod +x gradlew
           ./gradlew :app:assembleDebug --no-daemon
+          if [[ -z "$YANDEX_ANDROID_SIGN_KEY" || -z "$YANDEX_DESKTOP_SIGN_KEY" || -z "$YANDEX_WEB_SIGN_KEY" ]]; then
+            echo '::warning::Upstream signing configuration is incomplete. This APK is a keyless/partial-key test candidate; FLAC/HQ and lyrics may be unavailable.'
+            echo 'APK_ARTIFACT=antiKotleta-v0.6-incomplete-sign-config' >> "$GITHUB_ENV"
+          else
+            echo 'APK_ARTIFACT=antiKotleta-v0.6' >> "$GITHUB_ENV"
+          fi
       - name: Verify permanent signature and name APK
         run: |
           set -euo pipefail
@@ -53,9 +62,11 @@ jobs:
           cp "$apk" dist/antiKotleta.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: antiKotleta
+          name: ${{ env.APK_ARTIFACT }}
           path: dist/antiKotleta.apk
           if-no-files-found: error
+      - name: Audio regression tests
+        run: ./gradlew :app:testDebugUnitTest --tests '*AudioSessionAndFocusChaosTest' --tests '*NewPlaybackRulesTest' --tests '*LosslessCryptoTest' --tests '*PlayerExpansionAndStartupTest' --no-daemon
       - name: Remove signing key
         if: always()
         run: rm -f "$RUNNER_TEMP/antikotleta.p12"
