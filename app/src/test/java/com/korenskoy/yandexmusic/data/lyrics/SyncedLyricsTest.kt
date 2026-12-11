@@ -131,6 +131,20 @@ class SyncedLyricsTest {
         assertEquals("no extra network calls on disk cache hit", 1, networkCalls)
     }
 
+    @Test
+    fun signedLookupDoesNotReusePlainTextFromUnsignedBuild() = runBlocking {
+        val cacheDir = tempFolder.newFolder("lyrics_upgrade")
+        val plain = LyricsAnswer.Text("Hello")
+        val timed = LyricsAnswer.Synced(listOf(LyricLine(1_000L, "Hello")))
+        assertEquals(plain, Lyrics(fetch = { plain }, cacheDir = cacheDir).of("42"))
+        assertEquals(plain, Lyrics(fetch = { error("Expected an unsigned cache hit") }, cacheDir = cacheDir).of("42"))
+
+        val signed = Lyrics(fetch = { timed }, cacheDir = cacheDir, signedLyricsAvailable = true)
+        assertEquals(timed, signed.of("42"))
+        val reopened = Lyrics(fetch = { error("Expected a timed cache hit") }, cacheDir = cacheDir, signedLyricsAvailable = true)
+        assertEquals(timed, reopened.of("42"))
+    }
+
     // --- Main-Safety ---
 
     @Test

@@ -112,22 +112,26 @@ class Lyrics internal constructor(
     private val fetch: suspend (String) -> LyricsAnswer
 ) {
     private var cacheDir: File? = null
+    private var signedLyricsAvailable = false
     private var fetchOverrideLrc: suspend (String) -> String? = { null }
     private var hasOverrideCheck: (String) -> Boolean = { false }
 
     internal constructor(
         fetch: suspend (String) -> LyricsAnswer,
-        cacheDir: File?
+        cacheDir: File?,
+        signedLyricsAvailable: Boolean = false
     ) : this(fetch) {
         this.cacheDir = cacheDir
+        this.signedLyricsAvailable = signedLyricsAvailable
     }
 
     internal constructor(
         fetch: suspend (String) -> LyricsAnswer,
         cacheDir: File?,
         fetchOverrideLrc: suspend (String) -> String?,
-        hasOverrideCheck: (String) -> Boolean = { false }
-    ) : this(fetch, cacheDir) {
+        hasOverrideCheck: (String) -> Boolean = { false },
+        signedLyricsAvailable: Boolean = false
+    ) : this(fetch, cacheDir, signedLyricsAvailable) {
         this.fetchOverrideLrc = fetchOverrideLrc
         this.hasOverrideCheck = hasOverrideCheck
     }
@@ -142,7 +146,8 @@ class Lyrics internal constructor(
         { id -> ask(api, downloadClient, id) },
         File(context.cacheDir, "lyrics"),
         censorBypass::fetchLyrics,
-        censorBypass::hasLyricsFor
+        censorBypass::hasLyricsFor,
+        signedLyricsAvailable = LosslessSigner.ANDROID_SIGN_KEY.isNotBlank()
     )
 
     fun hasOverride(trackId: String): Boolean = hasOverrideCheck(trackId)
@@ -198,7 +203,7 @@ class Lyrics internal constructor(
                 val lines = LyricsRules.parseLrc(lrcFile.readText())
                 if (lines.isNotEmpty()) return LyricsAnswer.Synced(lines)
             }
-            val txtFile = File(dir, "$cleanId.txt")
+            val txtFile = textCacheFile(dir, cleanId)
             if (txtFile.exists() && txtFile.length() > 0) {
                 val text = txtFile.readText().trim()
                 if (text.isNotEmpty()) return LyricsAnswer.Text(text)
@@ -206,6 +211,10 @@ class Lyrics internal constructor(
             null
         }.getOrNull()
     }
+
+    // A plain result from a test build must not hide a newly available timed-text lookup.
+    private fun textCacheFile(dir: File, cleanId: String) =
+        File(dir, if (signedLyricsAvailable) "$cleanId.signed.txt" else "$cleanId.txt")
 
     private fun writeDisk(cleanId: String, answer: LyricsAnswer) {
         val dir = cacheDir ?: return
@@ -222,7 +231,7 @@ class Lyrics internal constructor(
                     File(dir, "$cleanId.lrc").writeText(content)
                 }
                 is LyricsAnswer.Text -> {
-                    File(dir, "$cleanId.txt").writeText(answer.text)
+                    textCacheFile(dir, cleanId).writeText(answer.text)
                 }
                 else -> Unit
             }
