@@ -3,6 +3,11 @@ on:
   push:
     branches: [antikotleta-glass, antikotleta-v0.6]
   workflow_dispatch:
+    inputs:
+      require_full_config:
+        description: Fail if upstream signing configuration is incomplete
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -33,6 +38,7 @@ jobs:
       - name: Validate keystore and build debug APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.ANTIKOTLETA_KEYSTORE_PASSWORD }}
+          REQUIRE_FULL_CONFIG: ${{ inputs.require_full_config || false }}
           KEY_PASSWORD: ${{ secrets.ANTIKOTLETA_KEYSTORE_PASSWORD }}
           KEY_ALIAS: antikotleta
           YANDEX_ANDROID_SIGN_KEY: ${{ secrets.YANDEX_ANDROID_SIGN_KEY }}
@@ -42,14 +48,18 @@ jobs:
           set -euo pipefail
           export KEYSTORE_FILE="$RUNNER_TEMP/antikotleta.p12"
           keytool -list -keystore "$KEYSTORE_FILE" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" >/dev/null
-          chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon
           if [[ -z "$YANDEX_ANDROID_SIGN_KEY" || -z "$YANDEX_DESKTOP_SIGN_KEY" || -z "$YANDEX_WEB_SIGN_KEY" ]]; then
+            if [[ "$REQUIRE_FULL_CONFIG" == "true" ]]; then
+              echo '::error::Full-config build requested but upstream signing configuration is incomplete. No APK will be published.'
+              exit 1
+            fi
             echo '::warning::Upstream signing configuration is incomplete. This APK is a keyless/partial-key test candidate; FLAC/HQ and lyrics may be unavailable.'
             echo 'APK_ARTIFACT=antiKotleta-v0.6-incomplete-sign-config' >> "$GITHUB_ENV"
           else
             echo 'APK_ARTIFACT=antiKotleta-v0.6' >> "$GITHUB_ENV"
           fi
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon
       - name: Verify permanent signature and name APK
         run: |
           set -euo pipefail
@@ -60,13 +70,13 @@ jobs:
           test "$actual" = '8837641f6fc06e2f5b8b333d9eef1ddb5ba1041f71974e8e49cfb1fec52636fc'
           mkdir -p dist
           cp "$apk" dist/antiKotleta.apk
+      - name: Audio regression tests
+        run: ./gradlew :app:testDebugUnitTest --tests '*AudioSessionAndFocusChaosTest' --tests '*NewPlaybackRulesTest' --tests '*LosslessCryptoTest' --tests '*PlayerExpansionAndStartupTest' --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.APK_ARTIFACT }}
           path: dist/antiKotleta.apk
           if-no-files-found: error
-      - name: Audio regression tests
-        run: ./gradlew :app:testDebugUnitTest --tests '*AudioSessionAndFocusChaosTest' --tests '*NewPlaybackRulesTest' --tests '*LosslessCryptoTest' --tests '*PlayerExpansionAndStartupTest' --no-daemon
       - name: Remove signing key
         if: always()
         run: rm -f "$RUNNER_TEMP/antikotleta.p12"

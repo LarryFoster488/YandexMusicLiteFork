@@ -152,6 +152,8 @@ class PlayerRepositoryImpl(
     private var crossfadeJob: Job? = null
     private var playJob: Job? = null
     private var preloadedTrackId: String? = null
+    // Main-thread ownership of pending work on the two decoder slots.
+    private var decoderGeneration = 0L
 
     // Volume requested by the crossfade, before ducking is applied.
     private val logicalVolume = floatArrayOf(1f, 1f)
@@ -374,16 +376,18 @@ class PlayerRepositoryImpl(
 
     override fun prepareNextTrack(trackId: String, url: String, title: String?, artist: String?, coverUrl: String?, albumTitle: String?) {
         if (preloadedTrackId == trackId || outgoingPlayer != null || switchingSource) return
+        val generation = decoderGeneration
         scope.launch {
             val playUri = resolvePlayUri(trackId, url) ?: return@launch
-            // State may have changed while the URL was resolving.
-            if (outgoingPlayer != null || switchingSource || _currentTrackId.value == trackId) return@launch
+            val item = mediaItems.build(trackId, playUri, title, artist, coverUrl, albumTitle)
+            // Resolution and local artwork can suspend: the standby slot may now belong to another track.
+            if (generation != decoderGeneration || outgoingPlayer != null || switchingSource || _currentTrackId.value == trackId) return@launch
 
             val standby = standbyPlayer
             standby.stop()
             setVolume(standby, 0f)
             standby.playWhenReady = false
-            standby.setMediaItem(mediaItems.build(trackId, playUri, title, artist, coverUrl, albumTitle), 0L)
+            standby.setMediaItem(item, 0L)
             applyVolume(standby)
             standby.prepare()
             preloadedTrackId = trackId
@@ -411,15 +415,18 @@ class PlayerRepositoryImpl(
         startPositionMs: Long,
         albumTitle: String?
     ) {
+        val generation = ++decoderGeneration
         playJob?.cancel()
         playJob = scope.launch {
             val playUri = resolvePlayUri(trackId, url)
+            if (generation != decoderGeneration) return@launch
             if (playUri == null) {
                 Log.w(TAG, "playUri is blank for track $trackId")
                 _playbackErrorEvent.tryEmit(PlaybackFailure(trackId, startPositionMs, "EMPTY_URL"))
                 return@launch
             }
-            startTransition(mediaItems.build(trackId, playUri, title, artist, coverUrl, albumTitle), crossfade, startPositionMs)
+            val item = mediaItems.build(trackId, playUri, title, artist, coverUrl, albumTitle)
+            if (generation == decoderGeneration) startTransition(item, crossfade, startPositionMs)
         }
     }
 
@@ -473,7 +480,9 @@ class PlayerRepositoryImpl(
             crossfadeJob = scope.launch { runCrossfade(current, incoming) }
         } else {
             current.stop()
-            current.clearMediaItems()
+            // The session observes activePlayerState asynchronously. Its old decoder must not
+            // publish an empty timeline before it attaches to incoming. stop() silences it;
+            // the next setMediaItem replaces the retained item when this slot is reused.
             setVolume(current, 1f)
             setVolume(incoming, 1f)
             incoming.playWhenReady = true
@@ -553,16 +562,19 @@ class PlayerRepositoryImpl(
     private suspend fun switchTo(trackId: String, url: String, title: String?, artist: String?, coverUrl: String?, albumTitle: String?) {
         run {
             if (_currentTrackId.value != trackId || outgoingPlayer != null) return@run
+            val generation = decoderGeneration
             val playUri = resolvePlayUri(trackId, url) ?: return@run
+            val item = mediaItems.build(trackId, playUri, title, artist, coverUrl, albumTitle)
+            if (generation != decoderGeneration || _currentTrackId.value != trackId || outgoingPlayer != null) return@run
             val current = activePlayer
             val incoming = standbyPlayer
             preloadedTrackId = null
             incoming.stop()
             setVolume(incoming, 0f)
             incoming.playWhenReady = false
-            incoming.setMediaItem(mediaItems.build(trackId, playUri, title, artist, coverUrl, albumTitle), current.currentPosition)
+            incoming.setMediaItem(item, current.currentPosition)
             incoming.prepare()
-            fun stillWanted() = _currentTrackId.value == trackId && activePlayer === current && outgoingPlayer == null && incoming.playerError == null
+            fun stillWanted() = generation == decoderGeneration && _currentTrackId.value == trackId && activePlayer === current && outgoingPlayer == null && incoming.playerError == null
             suspend fun awaitReady(): Boolean {
                 val start = SystemClock.elapsedRealtime()
                 while (incoming.playbackState != Player.STATE_READY) {
@@ -572,7 +584,7 @@ class PlayerRepositoryImpl(
                 return stillWanted()
             }
             if (!awaitReady()) {
-                if (activePlayer !== incoming) {
+                if (generation == decoderGeneration && activePlayer !== incoming) {
                     incoming.stop()
                     incoming.clearMediaItems()
                     setVolume(incoming, 1f)
@@ -701,6 +713,7 @@ class PlayerRepositoryImpl(
     }
 
     override fun stopForTrackChange() {
+        decoderGeneration++
         playJob?.cancel()
         fadeJob?.cancel()
         finishCrossfadeNow(restoreActiveVolume = true)
@@ -721,6 +734,7 @@ class PlayerRepositoryImpl(
     }
 
     override fun stop() {
+        decoderGeneration++
         playJob?.cancel()
         finishCrossfadeNow(restoreActiveVolume = true)
         for (p in listOf(playerA, playerB)) {

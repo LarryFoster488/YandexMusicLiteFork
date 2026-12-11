@@ -128,7 +128,16 @@ class PlaybackLifecycleInstrumentedTest {
         val future = MediaController.Builder(context, token).buildAsync()
         val controller = future.get(10, TimeUnit.SECONDS)
         try {
-            instrumentation.runOnMainSync { controller.seekToNext() }
+            val lostItem = java.util.concurrent.atomic.AtomicBoolean(false)
+            instrumentation.runOnMainSync {
+                assertEquals("initial item", "radio_${start.id}", controller.currentMediaItem?.mediaId)
+                controller.addListener(object : androidx.media3.common.Player.Listener {
+                    override fun onEvents(player: androidx.media3.common.Player, events: androidx.media3.common.Player.Events) {
+                        if (player.currentMediaItem == null) lostItem.set(true)
+                    }
+                })
+                controller.seekToNext()
+            }
             waitUntil(30_000, "next station is loaded and playing") {
                 var ok = false
                 instrumentation.runOnMainSync {
@@ -136,6 +145,8 @@ class PlaybackLifecycleInstrumentedTest {
                 }
                 ok
             }
+
+            assertTrue("session must not publish an empty item during Next", !lostItem.get())
 
             // 4. Reopen the app: the UI must show what is actually playing
             val second = ActivityScenario.launch(MainActivity::class.java)
