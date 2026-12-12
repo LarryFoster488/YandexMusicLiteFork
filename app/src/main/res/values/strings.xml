@@ -116,6 +116,11 @@
     <string name="track_menu_like">Добавить в «Мне нравится»</string>
     <string name="track_menu_unlike">Убрать из «Мне нравится»</string>
     <string name="track_menu_play_next_done">Трек будет следующим</string>
+    <string name="track_local_replacement_pick">Заменить аудиофайлом</string>
+    <string name="track_local_replacement_remove">Убрать замену аудиофайлом</string>
+    <string name="track_local_replacement_saved">Файл сохранён как замена. Запустите трек снова</string>
+    <string name="track_local_replacement_error">Не удалось сохранить доступ к аудиофайлу</string>
+    <string name="track_local_replacement_unavailable">Файл замены недоступен. Подбираем другой источник</string>
     <string name="playlist_new">Новый плейлист</string>
     <string name="playlist_name_hint">Название</string>
     <string name="playlist_create">Создать</string>

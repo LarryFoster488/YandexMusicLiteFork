@@ -178,6 +178,28 @@ class LocalMusicRepository internal constructor(
     /** Where "Добавить папку" opens the system's window: on the flash drive (or card) that is in. */
     fun pickerStart(): Uri? = com.korenskoy.yandexmusic.data.download.removableDriveRoot(context)
 
+    fun replacementFor(trackId: String): String? =
+        prefs.getString("replacement_${trackId.substringBefore(':')}", null)
+
+    fun setReplacement(trackId: String, uri: Uri?): Boolean {
+        val previous = replacementFor(trackId)
+        if (uri != null) {
+            if (uri.scheme != "content") return false
+            try {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (e: SecurityException) {
+                return false
+            }
+        }
+        prefs.edit { putString("replacement_${trackId.substringBefore(':')}", uri?.toString()) }
+        if (previous != null && previous != uri?.toString() && previous !in prefs.all.values) {
+            runCatching {
+                context.contentResolver.releasePersistableUriPermission(previous.toUri(), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+        return true
+    }
+
     fun removeFolder(uri: String) {
         prefs.edit { putStringSet(KEY_FOLDERS, prefs.getStringSet(KEY_FOLDERS, emptySet()).orEmpty() - uri) }
         val tree = uri.toUri()

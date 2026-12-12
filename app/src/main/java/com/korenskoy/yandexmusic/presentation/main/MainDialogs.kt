@@ -43,6 +43,7 @@ internal fun TrackMenuHost(
     snackbar: SnackbarHostState,
     onDismiss: () -> Unit,
     onLeavePlayer: () -> Unit,
+    onPickReplacement: (String) -> Unit,
     onShare: ((TrackDetailsDto) -> Unit)? = null
 ) {
     val playlists by playlistsVm.playlists.collectAsStateWithLifecycle()
@@ -69,6 +70,9 @@ internal fun TrackMenuHost(
         offline = offline.takeUnless { track.isRadio || track.isLocal },
         onDownload = { viewModel.downloadTrack(track) },
         onRemoveDownload = { viewModel.removeTrackFromDevice(track) },
+        onPickReplacement = if (track.isRadio || track.isLocal) null else { { onPickReplacement(track.idString) } },
+        onRemoveReplacement = if (!viewModel.hasLocalReplacement(track.idString)) null
+        else { { viewModel.setLocalReplacement(track.idString, null) } },
         onShare = onShare?.let { share -> { share(track) } },
         onOpenArtist = track.artists.firstNotNullOfOrNull { artist -> artist.idString?.let { id -> id to artist.name.orEmpty() } }
             ?.let { (id, name) ->

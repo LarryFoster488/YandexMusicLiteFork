@@ -1,5 +1,10 @@
 package com.korenskoy.yandexmusic.presentation.main
 
+import android.content.ActivityNotFoundException
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import com.korenskoy.yandexmusic.R
 import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.layout.safeDrawing
 import com.korenskoy.yandexmusic.presentation.hifi.LocalLyrics
@@ -282,6 +287,18 @@ fun MainScreen(
     val showMini = currentTrack != null && currentTab != MainTab.CAR &&
         (!isLandscape || currentTab != MainTab.HOME || !now.waveActive || miniOnWave.shows(isLandscape))
     val snackbar = remember { SnackbarHostState() }
+    val replacementScope = rememberCoroutineScope()
+    val replacementSaved = stringResource(R.string.track_local_replacement_saved)
+    val replacementError = stringResource(R.string.track_local_replacement_error)
+    var pendingReplacementId by rememberSaveable { mutableStateOf<String?>(null) }
+    val replacementPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val id = pendingReplacementId
+        pendingReplacementId = null
+        if (id != null && uri != null) {
+            val saved = viewModel.setLocalReplacement(id, uri)
+            replacementScope.launch { snackbar.showSnackbar(if (saved) replacementSaved else replacementError) }
+        }
+    }
     val openPlayer = { isPlayerExpanded = true }
     val aiMarks by viewModel.aiMarks.collectAsStateWithLifecycle()
     val aiMarksUi = remember(aiMarks) { com.korenskoy.yandexmusic.presentation.hifi.AiMarksUi(aiMarks, viewModel::wantAiMark, viewModel::unwantAiMark) }
@@ -552,6 +569,15 @@ fun MainScreen(
                         request, viewModel, playlistsVm, catalogVm, likedTrackIds, snackbar,
                         onDismiss = { trackMenu = null },
                         onLeavePlayer = { isPlayerExpanded = false },
+                        onPickReplacement = { id ->
+                            pendingReplacementId = id
+                            try {
+                                replacementPicker.launch(arrayOf("audio/*"))
+                            } catch (e: ActivityNotFoundException) {
+                                pendingReplacementId = null
+                                replacementScope.launch { snackbar.showSnackbar(replacementError) }
+                            }
+                        },
                         onShare = { shareTrack = it }
                     )
                 }

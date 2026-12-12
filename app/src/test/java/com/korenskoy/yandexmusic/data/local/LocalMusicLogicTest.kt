@@ -1,6 +1,7 @@
 package com.korenskoy.yandexmusic.data.local
 
 import android.app.Application
+import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import com.korenskoy.yandexmusic.data.player.PlaybackQueue
 import com.korenskoy.yandexmusic.data.player.PlaylistSource
@@ -26,6 +27,23 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class LocalMusicLogicTest {
+
+    @Test
+    fun replacementFollowsTheTrackAcrossAlbumsAndSurvivesRepositoryRecreation() {
+        val repo = repository(emptyList())
+        val audio = Uri.parse("content://documents/document/copy.mp3")
+        val other = Uri.parse("content://documents/document/other.mp3")
+        assertTrue(repo.setReplacement("35899926:41011233", audio))
+        assertTrue(repo.setReplacement("35899923", other))
+        assertFalse(repo.setReplacement("35899926", Uri.parse("https://example.test/stream.mp3")))
+
+        val reopened = repository(emptyList())
+        assertEquals(audio.toString(), reopened.replacementFor("35899926:123"))
+        assertEquals(other.toString(), reopened.replacementFor("35899923"))
+        assertTrue(reopened.setReplacement("35899926", null))
+        assertNull(repo.replacementFor("35899926"))
+        assertEquals(other.toString(), repo.replacementFor("35899923"))
+    }
 
     private fun track(
         id: Int,

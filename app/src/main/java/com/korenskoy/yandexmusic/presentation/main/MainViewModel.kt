@@ -206,6 +206,8 @@ class MainViewModel @Inject constructor(
     fun markLocalSeen() = localMusic.markSeen()
     fun removeLocalFolder(uri: String) = localMusic.removeFolder(uri)
     fun localPickerStart(): Uri? = localMusic.pickerStart()
+    fun hasLocalReplacement(trackId: String): Boolean = localMusic.replacementFor(trackId) != null
+    fun setLocalReplacement(trackId: String, uri: Uri?): Boolean = localMusic.setReplacement(trackId, uri)
 
     /** A folder picked in the system's window: kept, read, and said so. */
     fun addLocalFolder(uri: Uri) {

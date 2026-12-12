@@ -361,6 +361,7 @@ class PlayerRepositoryImpl(
     private suspend fun resolvePlayUri(trackId: String, url: String): String? {
         // The user's own music: the file itself, never a link of the service
         if (trackId.startsWith("local_")) return url.takeIf { it.isNotBlank() }
+        if (url.startsWith("content:")) return url
         if (com.korenskoy.yandexmusic.data.censor.CensorBypassRepository.isBypassUrl(url)) return url
         val local = withContext(Dispatchers.IO) { preloadManager.playableUri(trackId) }
         if (local != null) return local
@@ -450,8 +451,11 @@ class PlayerRepositoryImpl(
 
         val current = activePlayer
         val incoming = standbyPlayer
+        val preparedUri = incoming.currentMediaItem?.localConfiguration?.uri
+        val requestedUri = item.localConfiguration?.uri
         val reusePreloaded = preloadedTrackId == trackId &&
             incoming.currentMediaItem?.mediaId == trackId &&
+            (preparedUri == requestedUri || (preparedUri?.scheme != "content" && requestedUri?.scheme != "content")) &&
             incoming.playerError == null &&
             incoming.playbackState != Player.STATE_IDLE
         preloadedTrackId = null

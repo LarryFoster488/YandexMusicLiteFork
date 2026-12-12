@@ -132,6 +132,8 @@ class PlaybackController @Inject constructor(
 
     private val _isOriginalVersion = MutableStateFlow(false)
     val isOriginalVersion: StateFlow<Boolean> = _isOriginalVersion.asStateFlow()
+    private var activeReplacement: Pair<String, String>? = null
+    private val failedReplacements = mutableMapOf<String, String>()
     private val failedBypassTrackIds = mutableSetOf<String>()
     private val failedBypassUrls = mutableMapOf<String, MutableSet<String>>()
     private val failedStreamUrls = mutableMapOf<String, MutableSet<String>>()
@@ -557,6 +559,7 @@ class PlaybackController @Inject constructor(
         if (chosen) {
             offlineSkipDepth = 0
             radioRetryCount = 0
+            failedReplacements.remove(trackId)
             failedStreamUrls.remove(trackId)
             degradedToHqIds.remove(trackId)
             degradedToLightIds.remove(trackId)
@@ -608,7 +611,8 @@ class PlaybackController @Inject constructor(
 
         val currentIndex = effectivePlaylist.indexOfFirst { it.idString == trackId }
         // The user's own files need no links
-        val upcoming = effectivePlaylist.drop(currentIndex + 1).take(1).filterNot { it.isLocal || it.isRadio }.map { it.idString }
+        val upcoming = effectivePlaylist.drop(currentIndex + 1).take(1)
+            .filterNot { it.isLocal || it.isRadio || replacementFor(it.idString) != null }.map { it.idString }
         standbyJob?.cancel()
 
         // Continuous queue auto-refill: fewer than 20 tracks left in My Wave
@@ -1283,6 +1287,7 @@ class PlaybackController @Inject constructor(
         _isStarting.value = true
         _streamQuality.value = null
         _isOriginalVersion.value = false
+        activeReplacement = null
 
         if (track.isRadio) {
             val station = stationFor(trackId)
@@ -1299,6 +1304,11 @@ class PlaybackController @Inject constructor(
         }
         if (track.isLocal) {
             playLocalFile(track, crossfade, startPositionMs)
+            return
+        }
+        replacementFor(trackId)?.let { uri ->
+            activeReplacement = trackId to uri
+            playLocalFile(track, crossfade, startPositionMs, uri)
             return
         }
         if (!isOffline() && trackId !in failedBypassTrackIds) {
@@ -1359,8 +1369,7 @@ class PlaybackController @Inject constructor(
     }
 
     /** A file of the user's own music: straight from the device, no network, no cache. */
-    private fun playLocalFile(track: TrackDetailsDto, crossfade: Boolean, startPositionMs: Long) {
-        val uri = track.localUri
+    private fun playLocalFile(track: TrackDetailsDto, crossfade: Boolean, startPositionMs: Long, uri: String? = track.localUri) {
         if (uri == null) {
             _isStarting.value = false
             skipToNextLocal(track)
@@ -1928,6 +1937,12 @@ class PlaybackController @Inject constructor(
             onLocalFailure(current, failure)
             return
         }
+        activeReplacement?.takeIf { it.first == failure.trackId }?.let { (id, uri) ->
+            failedReplacements[id] = uri
+            showMessage(context.getString(R.string.track_local_replacement_unavailable))
+            resolveAndPlay(current, crossfade = false, startPositionMs = failure.positionMs)
+            return
+        }
         if (_isOriginalVersion.value && (activeBypassTrackId == null || activeBypassTrackId == failure.trackId)) {
             val tried = failedBypassUrls.getOrPut(failure.trackId) { mutableSetOf() }
             activeBypassUrl?.let { tried += it }
@@ -2103,7 +2118,11 @@ class PlaybackController @Inject constructor(
 
     private fun currentLink(): LinkState = if (isOffline()) LinkState.NONE else link.state
 
-    private fun isOnDevice(track: TrackDetailsDto): Boolean = track.isLocal || preloadManager.hasPlayableCopy(track.idString) || reserve.has(track.idString)
+    private fun replacementFor(trackId: String): String? =
+        localMusic.replacementFor(trackId)?.takeUnless { it == failedReplacements[trackId] }
+
+    private fun isOnDevice(track: TrackDetailsDto): Boolean =
+        track.isLocal || replacementFor(track.idString) != null || preloadManager.hasPlayableCopy(track.idString) || reserve.has(track.idString)
 
     /**
      * No connection and the queue has nothing more on the device: the rest of the reserve (what has not
@@ -2247,7 +2266,7 @@ class PlaybackController @Inject constructor(
         scope.launch {
             val nextId = track.idString
             val currentAtRequest = _currentTrack.value?.idString
-            val url = when {
+            val url = replacementFor(nextId) ?: when {
                 track.isLocal -> track.localUri ?: return@launch
                 currentLink() != LinkState.NONE && nextId !in failedBypassTrackIds ->
                     censorBypass.nextPreferredFallbackUrl(track, failedBypassUrls[nextId].orEmpty()) ?: when {

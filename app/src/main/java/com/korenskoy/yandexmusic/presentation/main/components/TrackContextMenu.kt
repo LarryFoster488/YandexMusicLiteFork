@@ -129,7 +129,9 @@ fun TrackContextMenu(
     offline: TrackOfflineState? = null,
     onDownload: () -> Unit = {},
     onRemoveDownload: () -> Unit = {},
-    onShare: (() -> Unit)? = null
+    onShare: (() -> Unit)? = null,
+    onPickReplacement: (() -> Unit)? = null,
+    onRemoveReplacement: (() -> Unit)? = null
 ) {
     var picking by remember { mutableStateOf(startWithPlaylists) }
     var naming by remember { mutableStateOf(false) }
@@ -284,6 +286,18 @@ fun TrackContextMenu(
                             onRemoveDownload()
                             onDismiss()
                         }
+                    }
+                }
+                if (onPickReplacement != null) {
+                    ContextMenuItem(Icons.Default.Add, stringResource(R.string.track_local_replacement_pick)) {
+                        onDismiss()
+                        onPickReplacement()
+                    }
+                }
+                if (onRemoveReplacement != null) {
+                    ContextMenuItem(Icons.Default.PlaylistRemove, stringResource(R.string.track_local_replacement_remove)) {
+                        onRemoveReplacement()
+                        onDismiss()
                     }
                 }
                 if (inPlaylist != null) {

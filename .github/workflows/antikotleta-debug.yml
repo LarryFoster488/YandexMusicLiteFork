@@ -76,6 +76,7 @@ jobs:
           --tests '*AudioSessionAndFocusChaosTest' --tests '*NewPlaybackRulesTest'
           --tests '*LosslessCryptoTest' --tests '*SyncedLyricsTest' --tests '*PlayerExpansionAndStartupTest'
           --tests '*UpdateRequestsTest' --tests '*CensorBypassV2Test' --tests '*ReadThroughCacheAndNetworkResilienceTest'
+          --tests '*LocalMusicLogicTest'
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.APK_ARTIFACT }}
