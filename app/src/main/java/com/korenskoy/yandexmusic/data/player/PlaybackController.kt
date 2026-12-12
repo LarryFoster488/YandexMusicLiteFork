@@ -146,7 +146,8 @@ class PlaybackController @Inject constructor(
     val repeatMode: StateFlow<RepeatMode> = _repeatMode.asStateFlow()
 
     private val _currentTrack = MutableStateFlow<TrackDetailsDto?>(null)
-    val currentTrack: StateFlow<TrackDetailsDto?> = combine(_currentTrack, playerRepository.playbackDuration) { track, measured ->
+    val currentTrack: StateFlow<TrackDetailsDto?> = _currentTrack.asStateFlow()
+    val displayedTrack: StateFlow<TrackDetailsDto?> = combine(_currentTrack, playerRepository.playbackDuration) { track, measured ->
         track?.withPlaybackDuration(measured)
     }.stateIn(scope, SharingStarted.Eagerly, null)
 

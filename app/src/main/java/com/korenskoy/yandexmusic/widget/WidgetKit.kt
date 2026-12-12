@@ -135,7 +135,7 @@ internal fun rememberWidgetNow(context: Context): WidgetNow {
     val controller = deps.playbackController()
     val reactions = deps.reactions()
     val settings = deps.settingsRepository()
-    val track by controller.currentTrack.collectAsState()
+    val track by controller.displayedTrack.collectAsState()
     val isPlaying by controller.isPlaying.collectAsState()
     val source by controller.currentSource.collectAsState()
     val liked by reactions.likedTrackIds.collectAsState()

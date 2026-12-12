@@ -230,6 +230,7 @@ class MainViewModel @Inject constructor(
     val currentSource: StateFlow<PlaylistSource> = playbackController.currentSource
     val currentPlaylist: StateFlow<List<TrackDetailsDto>> = playbackController.currentPlaylist
     val currentTrack: StateFlow<TrackDetailsDto?> = playbackController.currentTrack
+    val displayedTrack: StateFlow<TrackDetailsDto?> = playbackController.displayedTrack
     val isOriginalVersion: StateFlow<Boolean> = playbackController.isOriginalVersion
 
     /** The playing track on the device: the player's download button. */

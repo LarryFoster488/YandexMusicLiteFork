@@ -139,7 +139,7 @@ fun MainScreen(
     catalogVm: CatalogViewModel = hiltViewModel(),
     crashVm: CrashLogViewModel = hiltViewModel()
 ) {
-    val currentTrack by viewModel.currentTrack.collectAsStateWithLifecycle()
+    val currentTrack by viewModel.displayedTrack.collectAsStateWithLifecycle()
     val isPlaying by viewModel.isPlaying.collectAsStateWithLifecycle()
     val isBuffering by viewModel.isBuffering.collectAsStateWithLifecycle()
     val currentSource by viewModel.currentSource.collectAsStateWithLifecycle()

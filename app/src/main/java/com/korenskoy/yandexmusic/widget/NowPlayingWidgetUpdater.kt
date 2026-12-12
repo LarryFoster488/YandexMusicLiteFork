@@ -41,7 +41,7 @@ class NowPlayingWidgetUpdater @Inject constructor(
         if (started) return
         started = true
         val playbackState = combine(
-            playbackController.currentTrack,
+            playbackController.displayedTrack,
             playbackController.isPlaying,
             trackReactions.likedTrackIds,
             trackReactions.favoriteStationIds
