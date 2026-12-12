@@ -26,6 +26,7 @@ import android.util.LruCache
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.ExoPlayer
 import com.korenskoy.yandexmusic.data.network.TrackDownloadManager
 import com.korenskoy.yandexmusic.data.network.TrackPreloadManager
@@ -99,6 +100,8 @@ class PlayerRepositoryImpl(
 
     private val _progress = MutableStateFlow(0L)
     override val progress: StateFlow<Long> = _progress.asStateFlow()
+    private val _playbackDuration = MutableStateFlow<Pair<String, Long>?>(null)
+    override val playbackDuration: StateFlow<Pair<String, Long>?> = _playbackDuration.asStateFlow()
 
     // Buffered so that events are never dropped while the collector is busy.
     private val _trackEndedEvent = MutableSharedFlow<Unit>(extraBufferCapacity = EVENT_BUFFER)
@@ -337,6 +340,10 @@ class PlayerRepositoryImpl(
 
     private fun refreshPlaybackState() {
         val p = activePlayer
+        val duration = p.duration
+        _playbackDuration.value = _currentTrackId.value
+            ?.takeIf { duration > 0L && it == p.currentMediaItem?.mediaId }
+            ?.let { it to duration }
         val wantsToPlay = (p.playWhenReady || awaitingIncoming) &&
             p.playerError == null &&
             p.mediaItemCount > 0 &&
@@ -444,6 +451,7 @@ class PlayerRepositoryImpl(
         lastSeekTimestamp = 0L
         waitingAfterSeek = false
         _currentTrackId.value = trackId
+        _playbackDuration.value = null
         _detectedAudioFormat.value = null
         _progress.value = startPositionMs
         // Nothing of the new track is in hand yet: the cache waits until it has its own buffer
@@ -1075,6 +1083,10 @@ private fun buildPlayerEventListener(
     onActiveDiscontinuity: (isSeek: Boolean, posMs: Long) -> Unit
 ): Player.Listener = object : Player.Listener {
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = onMediaTransition()
+
+    override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+        if (isActive()) onRefreshState()
+    }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) = onPlayingStateChanged(isPlaying)
 

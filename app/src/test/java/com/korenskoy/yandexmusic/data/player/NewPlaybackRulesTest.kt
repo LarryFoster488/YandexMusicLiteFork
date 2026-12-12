@@ -18,6 +18,16 @@ import kotlin.math.log10
 /** Loudness, the explicit skip, the wave's settings and the mini-player's locked swipe. Pure rules. */
 class NewPlaybackRulesTest {
 
+    @Test
+    fun playingTrackShowsTheDurationOfItsActualAudio() {
+        val track = TrackDetailsDto(id = JsonPrimitive("42"), durationMs = 160_000L)
+        assertEquals(184_000L, track.withPlaybackDuration("42" to 184_000L).durationMs)
+        assertEquals(track, track.withPlaybackDuration("41" to 184_000L))
+        assertEquals(track, track.withPlaybackDuration("42" to 0L))
+        val radio = track.copy(isRadio = true)
+        assertEquals(radio, radio.withPlaybackDuration("42" to 184_000L))
+    }
+
     private fun db(gain: Float) = 20 * log10(gain.toDouble())
 
     @Test

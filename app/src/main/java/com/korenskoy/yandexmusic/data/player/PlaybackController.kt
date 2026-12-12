@@ -146,7 +146,9 @@ class PlaybackController @Inject constructor(
     val repeatMode: StateFlow<RepeatMode> = _repeatMode.asStateFlow()
 
     private val _currentTrack = MutableStateFlow<TrackDetailsDto?>(null)
-    val currentTrack: StateFlow<TrackDetailsDto?> = _currentTrack.asStateFlow()
+    val currentTrack: StateFlow<TrackDetailsDto?> = combine(_currentTrack, playerRepository.playbackDuration) { track, measured ->
+        track?.withPlaybackDuration(measured)
+    }.stateIn(scope, SharingStarted.Eagerly, null)
 
     /** Playback was requested but the stream URL is still being resolved. */
     private val _isStarting = MutableStateFlow(false)
@@ -2522,4 +2524,9 @@ class PlaybackController @Inject constructor(
         /** Long enough for a slow link to answer: a weak link must not read as no link. */
         private const val SERVER_CHECK_TIMEOUT_MS = 6_000
     }
+}
+
+internal fun TrackDetailsDto.withPlaybackDuration(measured: Pair<String, Long>?): TrackDetailsDto {
+    val actual = measured?.takeIf { it.first == idString && it.second > 0L }?.second ?: return this
+    return if (isRadio || durationMs == actual) this else copy(durationMs = actual)
 }

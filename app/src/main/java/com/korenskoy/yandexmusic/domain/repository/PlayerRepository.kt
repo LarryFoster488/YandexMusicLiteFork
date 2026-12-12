@@ -37,6 +37,8 @@ interface PlayerRepository {
     /** The track one actually hears now: during a crossfade's wait still the previous one; null in silence. */
     val soundingTrackId: StateFlow<String?>
     val progress: StateFlow<Long>
+    /** Track ID and duration in milliseconds reported by the active player. */
+    val playbackDuration: StateFlow<Pair<String, Long>?>
     val trackEndedEvent: Flow<Unit>
     val prepareNextTrackEvent: Flow<Unit>
     val skipNextEvent: Flow<Unit>
